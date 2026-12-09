@@ -4,7 +4,7 @@ name: Telegram failure alerts
 # 第二告警通道:Playbook 的 Gmail 告警在 Gmail 密码失效时自己也发不出来;
 # 其它 workflow 原来只有 ntfy 或干脆没有通知。
 # 新增 workflow 时把它的 name 加进下面的列表(workflow_run 只认名字)。
-# Telegram screenshot ingest 不在列表里:它失败时自己会在 Telegram 里回复。
+# Telegram screenshot ingest / Telegram photo ingest 不在列表里:它们失败时自己会在 Telegram 里回复。
 
 on:
   workflow_run:

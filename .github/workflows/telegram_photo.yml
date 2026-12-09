@@ -1,0 +1,33 @@
+name: Telegram photo ingest
+
+# 照片机器人(第二个 Telegram 机器人)→ Cloudflare Worker(同一份 worker.js,DISPATCH_EVENT=telegram_photo)
+# → repository_dispatch → 本 workflow:下载照片 → 存 Supabase Storage gallery/miniapp/ → 写 images(miniapp=true)
+# → 给照片点 👌 / 回复结果。不经 claude,说明文字按规则解析(telegram-bot/photo.py)。
+# 和 telegram_ingest.yml 一样每条消息一个 run、刻意不设 concurrency(相册连发不能被取消)。
+# 失败时 photo.py 自己在 Telegram 里回「⚠️」,所以不在 telegram_alerts.yml 的监听列表里。
+
+on:
+  repository_dispatch:
+    types: [telegram_photo]
+
+jobs:
+  ingest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Python deps
+        run: pip install requests
+
+      - name: Save photo → reply
+        env:
+          TELEGRAM_BOT_TOKEN:   ${{ secrets.TELEGRAM_PHOTO_BOT_TOKEN }}
+          SUPABASE_URL:         ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY:         ${{ secrets.SUPABASE_KEY }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+        run: python3 telegram-bot/photo.py

@@ -11,6 +11,9 @@
 //   ALLOWED_USER_IDS         允许使用的 Telegram 用户 ID,逗号分隔(发 /id 给机器人可查)
 //   GITHUB_TOKEN             fine-grained PAT,只授权 sa-archive,Contents: Read and write
 //   GITHUB_REPO              Gabby-Zhang/sa-archive
+//   DISPATCH_EVENT           (可选,普通变量)默认 telegram = 行程截图机器人;
+//                            照片机器人另建一个 Worker,同一份代码,这里填 telegram_photo
+//                            → 触发 telegram_photo.yml,收到时给消息点 👀 而不是回一条文字
 //
 // 失败绝不静默:触发 GitHub 失败会立刻回复「⚠️ 没转出去,请重发」。
 
@@ -47,6 +50,8 @@ export default {
     // 一律回 200:非 200 会让 Telegram 反复重推同一条
     if (!msg || !msg.from) return new Response("ok");
 
+    const eventType = env.DISPATCH_EVENT || "telegram";
+    const photoBot = eventType === "telegram_photo";
     const chatId = msg.chat.id;
     const userId = String(msg.from.id);
     const text = (msg.text || "").trim();
@@ -54,7 +59,7 @@ export default {
     if (text === "/start" || text === "/id") {
       await reply(env, chatId, msg.message_id,
         `你的 Telegram 用户 ID:${userId}\n` +
-        `把它加进 Worker 的 ALLOWED_USER_IDS 后,直接发行程截图或文字给我即可。`);
+        `把它加进 Worker 的 ALLOWED_USER_IDS 后,直接发${photoBot ? "照片" : "行程截图或文字"}给我即可。`);
       return new Response("ok");
     }
 
@@ -81,10 +86,16 @@ export default {
         "User-Agent": "sa-archive-telegram-bot",
         "X-GitHub-Api-Version": "2022-11-28",
       },
-      body: JSON.stringify({ event_type: "telegram", client_payload: { message: msg } }),
+      body: JSON.stringify({ event_type: eventType, client_payload: { message: msg } }),
     });
 
-    if (resp.ok) {
+    if (resp.ok && photoBot) {
+      // 照片常一次发一组,每张回一条文字太吵:点个 👀,存好后 photo.py 换成 👌
+      await tg(env, "setMessageReaction", {
+        chat_id: chatId, message_id: msg.message_id,
+        reaction: [{ type: "emoji", emoji: "👀" }],
+      });
+    } else if (resp.ok) {
       await reply(env, chatId, msg.message_id, "📥 收到,解析中(约 1–2 分钟)…");
     } else {
       const detail = (await resp.text()).slice(0, 200);

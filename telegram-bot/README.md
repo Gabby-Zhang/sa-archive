@@ -86,3 +86,37 @@
 - **回了「📥 收到」但迟迟没有结果** → 看 Actions → "Telegram screenshot ingest" 的 run;
   脚本失败会主动回「⚠️ 处理失败」+ run 链接,完全没反应多半是 run 根本没被触发(同上一条)。
 - **凭证会过期**:`GITHUB_TOKEN`(你设的有效期)、`CLAUDE_CODE_OAUTH_TOKEN`(约一年,和 Playbook 共用)。
+
+## 照片机器人(第二个机器人,2026-12 加)
+
+**只收照片**:把扒到的照片(老塔 ins、欧委会照片……)发给它 → 存进图库 `images`,标 `miniapp = true`,
+将来由同步任务推到微信小程序。和上面的行程截图机器人分开,**不经 claude**,几秒钟就好;每日汇总、实时推送仍走原来那个机器人。
+
+```
+手机 → 照片机器人 → Cloudflare Worker(同一份 worker.js,DISPATCH_EVENT=telegram_photo)
+     → repository_dispatch → .github/workflows/telegram_photo.yml → photo.py
+     → Storage gallery/miniapp/ + images 表 → 照片上点 👌(带说明的那张另回一句结果)
+```
+
+### 部署(一次性)
+
+1. **Supabase 建列**:后台 SQL Editor 运行 `scripts/sql/2026-12_images_miniapp.sql`(重复运行无害)。
+2. **建机器人**:@BotFather → `/newbot`,拿 token。
+3. **GitHub secret**:sa-archive → Settings → Secrets → Actions 新增 `TELEGRAM_PHOTO_BOT_TOKEN`。
+4. **第二个 Cloudflare Worker**(如 `sa-archive-photo`):代码粘同一份 `worker.js`;变量同上面第 4 步
+   (`TELEGRAM_BOT_TOKEN` 填**照片机器人**的 token、`TELEGRAM_WEBHOOK_SECRET` 另编一串、`GITHUB_TOKEN`/`GITHUB_REPO` 可复用),
+   **再加一个 `DISPATCH_EVENT` = `telegram_photo`**。然后开 `/setup`、发 `/id`、填 `ALLOWED_USER_IDS`,同上。
+5. 合并到 main 后(`repository_dispatch` 只认 main),发一张照片测试:先出 👀,几秒后变 👌。
+
+### 用法
+
+- 发照片,可以一次一组。说明可写可不写,能认出:
+  - **人物**:老塔 / 阿塔尔 / GA → Gabriel Attal;塞若内 / SS → Stéphane Séjourné;两人 / 同框 / S&A(或两人都提到)→ S&A;
+    `@gabrielattal` 这种官方账号也能直接认出是谁
+  - **来源**:`@账号`、欧委会 / EC / EU → `© European Union`、欧洲议会 / EP → `© European Union – EP`、或「来源:xxx」(写在最后或单独一行)
+  - **日期**:`2026-12-03` / `12.03` / `12月3日`;不写用转发原消息的日期,再不行用发送日
+  - 其余文字当图片说明。一组图只要有一张带说明,整组都按它存
+- 认不出人物 → 存为「待定」并提醒;**回复那张照片**发「老塔」之类就改好(整组一起改)。回复照片发其它说明也能改来源/日期/说明
+- **撤回**:回复照片发「撤回」删这张、「撤回 整组」删整组;不回复直接发「撤回」删最近一张
+- 存进去的照片在网站「🖼️ 图库」里也看得到(带「📱 小程序」标记),管理员可在那里逐张切换「同步到小程序」;
+  **「私下照片」分类永远不进小程序**
