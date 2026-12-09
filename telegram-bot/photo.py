@@ -14,9 +14,11 @@ workflow telegram_photo.yml(repository_dispatch type telegram_photo)调用:
       来源  @账号(如 @gabrielattal)、欧委会 / EC / EU → © European Union、欧洲议会 / EP → © European Union – EP、
             或「来源:xxx」(写在最后或单独一行)
       日期  2026-12-03 / 12.03 / 12月3日;不写就用转发原消息的日期,再不行用发送日
+      合集  #标签(不带空格,如 #2026-11dump):同一个标签的照片归进同一个相册,dump 超过 10 张分几次发即可
       剩下的文字当图片说明
     一组图只有一张带说明时,整组都按这条说明存。
   · 认不出人物 → 先存为「待定」,机器人会提醒;**回复那张照片**补一句(如「老塔 ins」)就改好,整组一起改。
+  · 每日简报审核:回复小程序机器人发来的草稿,「发布」/ 修改后的全文 / 「不发」(草稿由 digest.py 发出)。
   · 回复某张照片发「撤回」→ 删掉这张;「撤回 整组」→ 删掉整组;不回复直接发「撤回」→ 删最近一张。
   · 成功的照片会被点一个 👌;失败一定会回「⚠️」+ 日志链接。
 
@@ -35,13 +37,14 @@ from datetime import date, datetime, timedelta
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import sb  # noqa: E402
+import sensitive  # noqa: E402
 import tg  # noqa: E402
 
 PENDING = "待定"
 UNDO_WORDS = {"撤回", "撤销", "删除", "/undo", "undo"}
 WHO = "Telegram 照片机器人"
 HELP = ("发照片给我就会存进图库并同步到小程序。\n"
-        "说明里写人物(老塔 / 塞若内 / 两人)、来源(@账号、欧委会、欧洲议会)、日期(12.03),都可以省略。\n"
+        "说明里写人物(老塔 / 塞若内 / 两人)、来源(@账号、欧委会、欧洲议会)、日期(12.03)、合集(#2026-11dump),都可以省略。\n"
         "回复某张照片补一句说明可以修改;回复照片发「撤回」删掉,「撤回 整组」删整组。")
 
 _PERSON = [
@@ -50,6 +53,7 @@ _PERSON = [
 ]
 _BOTH = re.compile(r"两人|同框|s&a|\bsa\b", re.I)
 _HANDLE = re.compile(r"@([A-Za-z0-9_.]{2,40})")
+_ALBUM = re.compile(r"[#＃](\S{1,40})")
 _SRC_EXPLICIT = re.compile(r"来源\s*[:：]\s*([^\n，,;；]+)")  # 到换行/逗号为止,所以「来源」写在最后
 _SRC_EP = re.compile(r"欧洲议会|\bEP\b|european parliament", re.I)
 _SRC_EU = re.compile(r"欧委会|欧盟委员会|欧盟|理事会|\bEC\b|\bEU\b|european (union|commission)|council", re.I)
@@ -71,6 +75,11 @@ def parse_caption(text, today=None):
     today = today or date.today()
     text = (text or "").strip()
     meta, rest = {}, text
+
+    a = _ALBUM.search(rest)
+    if a:
+        meta["album"] = a.group(1)
+        rest = rest.replace(a.group(0), " ")
 
     found = [name for name, rx in _PERSON if rx.search(text)]
     if _BOTH.search(text) or len(found) == 2:
@@ -237,13 +246,14 @@ def handle_photo(msg):
         "miniapp": True,
         "tg_msg": key,
         "tg_group": group or None,
+        "album": meta.get("album"),
     }
     saved = sb.insert("images", row)[0]
     sb.audit("insert", "images", saved.get("id"), f"小程序图库 · {_describe(saved)}", who=WHO)
 
     # 带说明的那张存完后,把同组已经先存好(等超时、没借到说明)的照片补上
     if caption and group and meta:
-        patch = {k: meta[k] for k in ("person", "date", "credit", "title") if k in meta}
+        patch = {k: meta[k] for k in ("person", "date", "credit", "title", "album") if k in meta}
         if "credit" in patch:
             patch["tag"] = tag_for(patch["credit"])
         _update({"tg_group": f"eq.{group}", "note": "eq."}, patch)
@@ -284,13 +294,41 @@ def handle_undo(msg, whole_group):
     reply(msg, f"🗑️ 已从图库删除 {len(rows)} 张。")
 
 
+def _digest_for(msg):
+    """回复的是不是某天的简报草稿;是就返回那行 daily_digest。"""
+    to = msg.get("reply_to_message")
+    if not to:
+        return None
+    key = _key(msg["chat"]["id"], to["message_id"])
+    rows = sb.get_all("daily_digest", {"select": "*", "tg_msg": f"like.*{key}*"})
+    return next((r for r in rows if key in (r.get("tg_msg") or "").split(",")), None)
+
+
+def handle_digest(msg, row, text):
+    import requests
+    word = text.strip().strip("。.!！ ")
+    if word in ("发布", "可以", "ok", "OK", "好"):
+        patch, done = {"status": "published", "final": row["draft"]}, "✅ 已发布(原文)"
+    elif word in ("不发", "不发布", "撤回", "删除"):
+        patch, done = {"status": "rejected", "final": None}, "🚫 这天的简报不进小程序"
+    else:
+        patch, done = {"status": "published", "final": text.strip()}, "✅ 已按修改版发布"
+    patch["published_at"] = datetime.utcnow().isoformat(timespec="seconds") + "Z"
+    requests.patch(f"{sb.URL}/rest/v1/daily_digest", params={"day": f"eq.{row['day']}"}, json=patch,
+                   timeout=30, headers={**sb.HDR, "Content-Type": "application/json"}).raise_for_status()
+    sb.audit("update", "daily_digest", row["day"], f"简报审核 · {done}", who=WHO)
+    left = sensitive.hits(patch.get("final") or "")
+    extra = f"\n⚠️ 发布版里还有敏感词:{'、'.join(left)}(要改的话再回复一次草稿)" if left else ""
+    reply(msg, f"{done}:{row['day']}{extra}")
+
+
 def handle_edit(msg, text):
     rows = _targets(msg, whole_group=True)
     if not rows:
         reply(msg, "没找到对应的照片。要改说明,请回复(左滑)那张照片本身。")
         return
     meta = parse_caption(text)
-    patch = {k: meta[k] for k in ("person", "date", "credit", "title") if k in meta}
+    patch = {k: meta[k] for k in ("person", "date", "credit", "title", "album") if k in meta}
     # 只回了人物词(「老塔」「两人」)是在补人物,别把原说明改成「老塔」
     leftover = patch.get("title", "")
     for _, rx in _PERSON:
@@ -319,6 +357,8 @@ def main():
             handle_photo(msg)
         elif words and words[0].split("@")[0].lower() in UNDO_WORDS:
             handle_undo(msg, whole_group=any(w in ("整组", "全部") for w in words[1:]))
+        elif text and _digest_for(msg):
+            handle_digest(msg, _digest_for(msg), text)
         elif text and msg.get("reply_to_message"):
             handle_edit(msg, text)
         else:

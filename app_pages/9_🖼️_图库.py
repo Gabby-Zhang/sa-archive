@@ -320,6 +320,7 @@ if images:
                 f'<div style="color:var(--t1);font-size:0.85rem;font-weight:bold">{img.get("title","")}</div>'
                 f'<div style="color:#666;font-size:0.75rem">{img.get("date","")} · {img.get("tag","")}'
                 f'{" · 来源 " + img["credit"] if img.get("credit") else ""}'
+                f'{" · 合集 #" + img["album"] if img.get("album") else ""}'
                 f'{" · 📱 小程序" if img.get("miniapp") else ""}</div>'
                 f'</div>',
                 unsafe_allow_html=True)
