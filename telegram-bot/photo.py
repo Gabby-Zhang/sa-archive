@@ -312,7 +312,7 @@ def handle_digest(msg, row, text):
     elif word in ("不发", "不发布", "撤回", "删除"):
         patch, done = {"status": "rejected", "final": None}, "🚫 这天的简报不进小程序"
     else:
-        patch, done = {"status": "published", "final": text.strip()}, "✅ 已按修改版发布"
+        patch, done = {"status": "published", "final": sensitive.flagify(text.strip())}, "✅ 已按修改版发布"
     patch["published_at"] = datetime.utcnow().isoformat(timespec="seconds") + "Z"
     requests.patch(f"{sb.URL}/rest/v1/daily_digest", params={"day": f"eq.{row['day']}"}, json=patch,
                    timeout=30, headers={**sb.HDR, "Content-Type": "application/json"}).raise_for_status()

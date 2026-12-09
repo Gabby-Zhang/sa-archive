@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """
 每日简报 → 小程序:先存草稿、发给管理员审核,审核通过才算发布(小程序只同步已发布的)。
+国名自动换成国旗 emoji(🇨🇳 🇫🇷 …,见 sensitive.flagify),修改版发回来也会再换一遍。
 
   python3 telegram-bot/digest.py submit <summary.txt>
 
@@ -37,7 +38,8 @@ def today():
 
 
 def submit(path):
-    draft = pathlib.Path(path).read_text().strip()
+    # 国名先换成国旗 emoji(sensitive.flagify),审核时看到的就是小程序上会显示的样子
+    draft = sensitive.flagify(pathlib.Path(path).read_text().strip())
     if not draft:
         sys.exit("汇总是空的,不存草稿")
     day = today()
