@@ -25,6 +25,9 @@ from datetime import date, datetime, timedelta
 
 import requests
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from schedule_similarity import _STOP, _norm, similar as _similar  # noqa: E402
+
 ICS_URL = "https://raw.githubusercontent.com/Gabby-Zhang/sejourn-calendar/main/sejourn.ics"
 PREDICTED_TAGS = ("[AN_AUTO]", "[EU_AUTO]", "[EP_MAYBE]", "[COUNCIL_AUTO]")
 SS, GA = "Stéphane Séjourné", "Gabriel Attal"
@@ -118,31 +121,6 @@ def load_schedule(since: str, until: str) -> list:
 
 
 # ── 去重 / 指纹 ──────────────────────────────────────────
-def _norm(s: str) -> str:
-    s = unicodedata.normalize("NFKD", s.lower())
-    s = "".join(c for c in s if not unicodedata.combining(c))
-    return re.sub(r"[^a-z0-9]+", " ", s).strip()
-
-
-_STOP = {"de", "la", "le", "les", "des", "du", "et", "a", "au", "en", "avec", "il", "s", "the", "of",
-         "and", "in", "to", "mr", "ms", "sejourne", "stephane", "attal", "gabriel", "executive",
-         "vice", "president", "commissaire", "europeen", "charge", "puis", "ensuite"}
-
-
-def _words(s: str) -> set:
-    return {w for w in _norm(s).split() if len(w) > 2 and w not in _STOP}
-
-
-def _similar(a: str, b: str) -> bool:
-    """同人同日的两条是否其实是同一件事(ICS 和 schedule 表常各有一份,Playbook 也常重复)。"""
-    if _norm(a) == _norm(b):
-        return True
-    wa, wb = _words(a), _words(b)
-    if not wa or not wb:
-        return False
-    return len(wa & wb) / min(len(wa), len(wb)) >= 0.6
-
-
 # GA/S&A 的行程同一件事常有 Playbook + 官网文章 + IG 三份、措辞完全不同,
 # 所以额外按「同一家媒体」或「同一个地名」判重(SS 不用:会晤条目常同含 Republic/Croatia 之类)
 _MEDIA = {

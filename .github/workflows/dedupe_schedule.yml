@@ -1,0 +1,52 @@
+name: Dedupe schedule entries (manual)
+
+# 合并 Supabase `schedule` 表里同人同日、标题相似的重复行程(Playbook 换措辞重复入库)。
+# 默认 dry_run 只打印「保留 / 将删除」清单;核对后取消 dry_run 再跑。手动 / Telegram 条目从不删。
+on:
+  workflow_dispatch:
+    inputs:
+      since:
+        description: 'From date (YYYY-MM-DD, empty = all)'
+        required: false
+        default: ''
+      until:
+        description: 'To date (YYYY-MM-DD, empty = all)'
+        required: false
+        default: ''
+      person:
+        description: 'Person (empty = everyone)'
+        type: choice
+        default: ''
+        options:
+          - ''
+          - Stéphane Séjourné
+          - Gabriel Attal
+          - S&A
+      dry_run:
+        description: 'Dry run (only print, do not delete)'
+        type: boolean
+        default: true
+
+jobs:
+  dedupe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: pip install requests
+
+      # 输入一律走 env,不直接插进 shell
+      - name: Dedupe schedule
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          SINCE: ${{ inputs.since }}
+          UNTIL: ${{ inputs.until }}
+          PERSON: ${{ inputs.person }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: python scripts/dedupe_schedule.py

@@ -64,6 +64,9 @@ def _load_creds():
     )
 
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from schedule_similarity import similar  # noqa: E402
+
 SUPABASE_URL, SUPABASE_KEY = _load_creds()
 from supabase import create_client
 db = create_client(SUPABASE_URL, SUPABASE_KEY)
@@ -74,39 +77,47 @@ PLAYBOOK_TAG    = "[PLAYBOOK]"
 
 # ── Schedule insertion ────────────────────────────────────────────────────────
 def insert_schedule(items: list[dict], email_subject: str) -> int:
-    """Insert schedule entries, skip duplicates by (person + event_date + title prefix)."""
+    """Insert schedule entries, skipping ones already in the table for the same
+    person + date with a similar title (any source, not just Playbook).
+
+    Playbook runs twice a day and looks back several days, and claude rewords the
+    same sentence each run, so an exact title match is not enough: 2026-12-02 got
+    the same Hollande meeting eight times. Earlier this only looked at Gabriel
+    Attal's rows, so every Séjourné entry was re-inserted on every run.
+    """
     if not items:
         return 0
 
-    # Fetch existing source_url and (date+title) combos to avoid duplicates
-    try:
-        existing = (
-            db.table("schedule")
-            .select("event_date,title,source_url")
-            .eq("person", "Gabriel Attal")
-            .ilike("description", f"%{PLAYBOOK_TAG}%")
-            .execute().data or []
-        )
-        existing_keys = {
-            (r["event_date"], r["title"][:40].lower())
-            for r in existing
-        }
-    except Exception as e:
-        print(f"   ⚠️  Could not fetch existing schedule entries: {e}", file=sys.stderr)
-        existing_keys = set()
+    dates = sorted({i.get("event_date", "") for i in items if i.get("event_date")})
+    existing: dict[tuple, list[str]] = {}   # (person, date) -> titles
+    if dates:
+        try:
+            rows = (
+                db.table("schedule")
+                .select("person,event_date,title")
+                .gte("event_date", dates[0])
+                .lte("event_date", dates[-1])
+                .execute().data or []
+            )
+            for r in rows:
+                existing.setdefault((r["person"], str(r["event_date"])[:10]), []).append(r.get("title") or "")
+        except Exception as e:
+            print(f"   ⚠️  Could not fetch existing schedule entries: {e}", file=sys.stderr)
 
     inserted = 0
     for item in items:
-        key = (item.get("event_date",""), item.get("title","")[:40].lower())
-        if key in existing_keys:
-            print(f"   ↩️  Skip (already exists): {item.get('event_date')} · {item.get('title','')[:50]}")
+        person = item.get("person", "Gabriel Attal")
+        title = item.get("title", "")
+        k = (person, item.get("event_date", ""))
+        dup = next((t for t in existing.get(k, []) if similar(t, title)), None)
+        if dup is not None:
+            print(f"   ↩️  Skip (already exists): {k[1]} · {title[:50]}  ≈ {dup[:50]}")
             continue
 
-        time_str = f" · {item['time']}" if item.get("time") else ""
         row = {
-            "person":      item.get("person", "Gabriel Attal"),
+            "person":      person,
             "event_date":  item["event_date"],
-            "title":       item["title"],
+            "title":       title,
             "location":    item.get("location", ""),
             "description": f"{PLAYBOOK_TAG} {email_subject or ''}".strip(),
             "source_url":  item.get("source_url", "https://www.politico.eu/newsletter/paris-playbook/"),
@@ -114,7 +125,7 @@ def insert_schedule(items: list[dict], email_subject: str) -> int:
         try:
             db.table("schedule").insert(row).execute()
             inserted += 1
-            existing_keys.add(key)
+            existing.setdefault(k, []).append(title)
             print(f"   ✅ Schedule: {row['event_date']} · {row['title'][:60]}")
         except Exception as e:
             print(f"   ⚠️  Insert schedule error: {e}", file=sys.stderr)

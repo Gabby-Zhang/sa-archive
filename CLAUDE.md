@@ -84,6 +84,9 @@ pip install -r requirements.txt
 - `add_news.yml`:同理手动补一条新闻进 `news`
 - **`delete_schedule.yml`**(Actions → "Delete schedule entry (manual)",2026-11-04 加):按 人+日期+标题关键词 删一条错误行程(SS 的条目在行程日历里没有删除按钮)。默认 `dry_run` 只打印命中条目,确认后取消再跑;命中多条默认拒绝;顺带删掉 `sync_schedule_to_events` 已同步进大事记的同一条(`source="行程同步"`),都记 `audit_log`(`admin_name="手动删除(workflow)"`)
 
+- **`dedupe_schedule.yml`**(Actions → "Dedupe schedule entries (manual)",2026-12-20 加):合并 `schedule` 表里同人同日、标题相似的重复行程(`scripts/dedupe_schedule.py`)。默认 `dry_run` 只打印「保留/将删除」清单;`[MANUAL]`/`[TELEGRAM]` 条目从不删,其余留最早入库那条;推测条目不碰;删除记 `audit_log`(`admin_name="重复行程合并(workflow)"`)
+- **相似度判定统一在 `scripts/schedule_similarity.py`**(去停用词和两人名字后关键词重合 ≥60%),`playbook_to_db.py` 入库、`dedupe_schedule.py`、`sync_schedule_to_events.py` 共用;sejourn-calendar 的 `sync.py` 里有一份同样的拷贝(`_similar_titles`),改阈值要两边一起改。**起因(2026-12-20 修)**:`playbook_to_db.py` 查已有行程时写死了 `person=Gabriel Attal`,SS 的 Playbook 行程每跑一次就被 claude 换个措辞再插一遍(12/2 Hollande 会面 8 条、9/23 一条 5 条);现在按 人+日期 查所有来源的旧行、相似就跳过
+
 ### 行程自动收入大事记(`sync_schedule_to_events.yml`,2026-10-23 加)
 
 - 「💞 交汇时刻」页只读 `events`(大事记),**不读行程**;过去行程只能靠管理员在行程日历逐条点「⬆️ 收入大事记」,没人点就断更(6 月后断了 4 个月)
