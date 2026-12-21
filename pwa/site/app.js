@@ -1,0 +1,196 @@
+// S&A 时光簿 · 手机网页(PWA)。数据来自同目录 data.json(pwa/build_data.py 定时生成)。
+"use strict";
+
+const WHO = { ss: "塞若内", ga: "阿塔尔", sa: "两人" };
+const WD = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
+const TITLES = { home: "S&A 时光簿", sched: "行程", events: "大事记", album: "相册", me: "我的" };
+const $ = s => document.querySelector(s);
+let DATA = null, schedWho = "all", lbList = [], lbIdx = 0;
+
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const bg = u => u ? `style="background-image:url('${esc(String(u).replace(/'/g, "%27").replace(/"/g, "%22"))}')"` : "";
+const pd = s => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
+const today = () => { const t = new Date(); t.setHours(0, 0, 0, 0); return t; };
+const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+const mmdd = s => s.slice(5).replace("-", ".");
+const wd = s => WD[pd(s).getDay()];
+const daysFrom = s => Math.round((pd(s) - today()) / 86400000);
+const albumHref = a => "#album/" + encodeURIComponent(a.name);
+
+function itemHTML(e, withDay = true) {
+  const inner = `${withDay ? `<div class="day">${mmdd(e.date)}<small>${wd(e.date)}</small></div>` : ""}
+    <div class="bar bg-${e.p}"></div>
+    <div class="body">${esc(e.title)}
+      <div class="meta">${WHO[e.p] || ""}${e.loc ? " · " + esc(e.loc) : ""}${e.src ? " · " + esc(e.src) : ""}</div>
+      ${e.orig ? `<div class="orig">${esc(e.orig)}</div>` : ""}</div>`;
+  return e.url ? `<a class="item" href="${esc(e.url)}" target="_blank" rel="noopener">${inner}</a>` : `<div class="item">${inner}</div>`;
+}
+
+function whoHTML(p, extra) {
+  return `<div class="who">${p ? `<span class="dot bg-${p}"></span>${WHO[p]}` : ""}${extra ? (p ? " · " : "") + esc(extra) : ""}</div>`;
+}
+
+function onThisDay() {
+  const t = iso(today()).slice(5), y = today().getFullYear();
+  return DATA.moments.filter(m => m.date.slice(5) === t && Number(m.date.slice(0, 4)) < y);
+}
+
+// ── 首页 ──
+function home() {
+  const t = iso(today()), out = [];
+  const f = DATA.featured;
+  if (f) {
+    const gap = -daysFrom(f.date);
+    out.push(`<a class="poster" href="#events" ${bg(f.img)}>
+      <div class="badge">距上次同框 · ${gap <= 0 ? "今天" : gap + " 天"}</div>
+      <div class="txt"><div class="k">上一次同框</div><div class="t">${esc(f.title)}</div><div class="d">${f.date}</div></div></a>`);
+  }
+  const upcoming = DATA.schedule.filter(e => e.date >= t);
+  const next = upcoming[0];
+  if (next) {
+    const n = daysFrom(next.date);
+    out.push(`<div class="next"><div class="row"><span class="k">下一站</span><span class="cd">${n === 0 ? "今天" : "还有 " + n + " 天"}</span></div>
+      <div class="t">${esc(next.title)}</div>
+      <div class="m">${+next.date.slice(5, 7)} 月 ${+next.date.slice(8)} 日 · ${wd(next.date)}${next.loc ? " · " + esc(next.loc) : ""} · ${WHO[next.p]}</div></div>`);
+  }
+  const week = upcoming.filter(e => daysFrom(e.date) <= 7).slice(0, 6);
+  out.push(`<section class="sec"><div class="sec-head"><h2>本周行程</h2><a class="more" href="#sched">全部行程 ›</a></div>
+    <div class="box">${week.length ? week.map(e => itemHTML(e)).join("") : `<p class="empty">未来 7 天暂无公开行程</p>`}</div></section>`);
+
+  const a = DATA.albums[0];
+  if (a) {
+    const ph = a.photos, extra = ph.length - 3;
+    out.push(`<section class="sec"><div class="sec-head"><h2>照片合集</h2><a class="more" href="#album">全部合集 ›</a></div>
+      <div class="box"><a href="${albumHref(a)}" class="collage" aria-label="打开合集 ${esc(a.name)}">
+        ${ph.slice(0, 3).map((p, i) => `<div class="c" ${bg(p.url)}>${i === 2 && extra > 0 ? `<div class="plus">+${extra}</div>` : ""}</div>`).join("")}
+      </a><div class="alb-foot"><div><b>#${esc(a.name)}</b>${whoHTML(a.p, `共 ${ph.length} 张${a.credit ? " · " + a.credit : ""}`)}</div>
+      <a class="btn" href="${albumHref(a)}">打开合集</a></div></div></section>`);
+  }
+
+  const otd = onThisDay();
+  out.push(`<div class="otd"><div class="cal"><span>${today().getMonth() + 1}月</span><b>${String(today().getDate()).padStart(2, "0")}</b></div>
+    <div><div class="k">那年今日</div><div class="v">${otd.length ? otd.map(m => `${m.date.slice(0, 4)} · ${esc(m.title)}`).join("<br>") : "这一天还没有两人的记录"}</div></div></div>`);
+
+  const recent = DATA.schedule.filter(e => e.date < t).slice(-5).reverse();
+  if (recent.length) out.push(`<section class="sec"><div class="sec-head"><h2>最近走过</h2><a class="more" href="#sched">更多 ›</a></div>
+    <div class="box">${recent.map(e => itemHTML(e)).join("")}</div></section>`);
+  return out.join("");
+}
+
+// ── 行程 ──
+function sched() {
+  const fl = [["all", "全部"], ["ss", "塞若内"], ["ga", "阿塔尔"]];
+  const list = DATA.schedule.filter(e => schedWho === "all" || e.p === schedWho);
+  const t = iso(today());
+  const up = list.filter(e => e.date >= t), past = list.filter(e => e.date < t).reverse();
+  const byDay = arr => {
+    const g = {};
+    arr.forEach(e => (g[e.date] = g[e.date] || []).push(e));
+    return Object.entries(g).map(([d, es]) => `<div class="daylabel">${+d.slice(5, 7)} 月 ${+d.slice(8)} 日 · ${wd(d)}${d === t ? " · 今天" : ""}</div>
+      <div class="box">${es.map(e => itemHTML(e, false)).join("")}</div>`).join("");
+  };
+  return `<div class="filters">${fl.map(([k, l]) => `<button data-who="${k}" class="${schedWho === k ? "on" : ""}">${l}</button>`).join("")}</div>
+    <section class="sec"><div class="sec-head"><h2>接下来</h2></div>${up.length ? byDay(up) : `<p class="empty">暂无</p>`}</section>
+    <section class="sec"><div class="sec-head"><h2>最近 30 天</h2></div>${past.length ? byDay(past) : `<p class="empty">暂无</p>`}</section>`;
+}
+
+// ── 大事记(只收两人)──
+function events() {
+  const g = {};
+  DATA.moments.forEach(m => (g[m.date.slice(0, 4)] = g[m.date.slice(0, 4)] || []).push(m));
+  const years = Object.keys(g).sort().reverse();
+  if (!years.length) return `<p class="empty">还没有两人的记录</p>`;
+  return `<p class="intro">只收两人的时刻：同框、互动、重要的日子。</p>` + years.map(y => `<section class="sec"><div class="year">${y}</div><div class="tl">
+    ${g[y].map(m => `<div class="tl-row"><div class="tl-rail"><i></i><span></span></div><div class="tl-body">
+      <div class="tl-top"><span class="tl-date">${mmdd(m.date)}</span>${m.tag ? `<span class="tag">${esc(m.tag.replace(/^\S+\s/, ""))}</span>` : ""}</div>
+      <div class="tl-title">${m.url ? `<a href="${esc(m.url)}" target="_blank" rel="noopener">${esc(m.title)}</a>` : esc(m.title)}</div>
+      ${m.note ? `<div class="tl-note">${esc(m.note)}</div>` : ""}
+      ${m.img ? `<img class="tl-img" src="${esc(m.img)}" loading="lazy" alt="" onerror="this.remove()">` : ""}
+    </div></div>`).join("")}</div></section>`).join("");
+}
+
+// ── 相册 ──
+function albums() {
+  if (!DATA.albums.length) return `<p class="empty">还没有照片合集</p>`;
+  const g = {};
+  DATA.albums.forEach(a => (g[a.date.slice(0, 7)] = g[a.date.slice(0, 7)] || []).push(a));
+  return Object.entries(g).map(([ym, as]) => `<section class="sec"><div class="month">${ym.slice(0, 4)} 年 ${+ym.slice(5)} 月</div>
+    <div class="grid2">${as.map(a => `<a class="alb" href="${albumHref(a)}"><div class="cover" ${bg(a.photos[0].url)}></div>
+      <b>#${esc(a.name)}</b>${whoHTML(a.p, a.photos.length + " 张")}${a.credit ? `<div class="credit">${esc(a.credit)}</div>` : ""}</a>`).join("")}</div></section>`).join("")
+    + `<p class="foot">点开合集看大图，左右切换。</p>`;
+}
+
+function album(name) {
+  const a = DATA.albums.find(x => x.name === name);
+  if (!a) return `<p class="empty">找不到这个合集</p>`;
+  lbList = a.photos;
+  return `<div>${whoHTML(a.p, `${a.photos.length} 张${a.credit ? " · " + a.credit : ""}`)}</div>
+    <div class="photos">${a.photos.map((p, i) => `<button data-i="${i}" ${bg(p.url)} aria-label="看大图 ${i + 1}"></button>`).join("")}</div>`;
+}
+
+// ── 我的 ──
+function me() {
+  const otd = onThisDay();
+  return `<section class="sec"><div class="sec-head"><h2>那年今日</h2></div><div class="box">
+      ${otd.length ? otd.map(m => `<div class="item"><div class="day">${m.date.slice(0, 4)}</div><div class="bar bg-sa"></div><div class="body">${esc(m.title)}</div></div>`).join("")
+        : `<p class="empty">这一天还没有两人的记录</p>`}</div></section>
+    <div class="box install"><h3>添加到主屏幕</h3>
+      iPhone：用 Safari 打开 → 点底部「分享」→「添加到主屏幕」。<br>
+      安卓：用 Chrome 打开 → 右上角菜单 →「添加到主屏幕」或「安装应用」。<br>
+      添加后从桌面图标打开，就像一个 App。</div>
+    <div class="box about"><h3>关于与免责声明</h3><ol>
+      <li>本网页由个人出于兴趣整理，非商业用途，不以任何形式盈利，不收费、无广告。</li>
+      <li>本网页不代表任何立场。</li>
+      <li>日程、图片和记录都整理自公开渠道，图片来源见标注或水印。</li>
+      <li>公开日程可能临时变动，请以官方发布为准。</li>
+      <li>如有侵权，请来信联系，核实后会尽快删除。</li>
+      <li>本网页不收集个人信息。</li></ol></div>
+    <p class="foot">数据更新于 ${esc((DATA.generated_at || "").replace("T", " ").replace("+00:00", " UTC"))}</p>`;
+}
+
+// ── 路由 ──
+function render() {
+  const h = decodeURIComponent(location.hash.slice(1) || "home");
+  const [tab, sub] = h.startsWith("album/") ? ["album", h.slice(6)] : [h, null];
+  const view = $("#view");
+  document.querySelectorAll(".tabs a").forEach(a => a.classList.toggle("on", a.dataset.tab === tab));
+  $("#back").hidden = !sub;
+  $("#title").textContent = sub ? "#" + sub : (TITLES[tab] || TITLES.home);
+  if (!DATA) return;
+  const fn = { home, sched, events, album: () => sub ? album(sub) : albums(), me }[tab] || home;
+  view.innerHTML = fn();
+  window.scrollTo(0, 0);
+}
+
+document.addEventListener("click", ev => {
+  const w = ev.target.closest("[data-who]");
+  if (w) { schedWho = w.dataset.who; render(); return; }
+  const ph = ev.target.closest(".photos [data-i]");
+  if (ph) openLB(+ph.dataset.i);
+});
+$("#back").onclick = () => (history.length > 1 ? history.back() : (location.hash = "#album"));
+
+function openLB(i) {
+  lbIdx = (i + lbList.length) % lbList.length;
+  const p = lbList[lbIdx];
+  $("#lb-img").src = p.url;
+  $("#lb-cap").textContent = [p.title, p.date, p.credit && "来源：" + p.credit].filter(Boolean).join(" · ");
+  $("#lb").hidden = false;
+}
+$("#lb-close").onclick = () => ($("#lb").hidden = true);
+$("#lb-prev").onclick = () => openLB(lbIdx - 1);
+$("#lb-next").onclick = () => openLB(lbIdx + 1);
+let tx = null;
+$("#lb").addEventListener("touchstart", e => (tx = e.touches[0].clientX), { passive: true });
+$("#lb").addEventListener("touchend", e => {
+  if (tx === null) return;
+  const dx = e.changedTouches[0].clientX - tx;
+  if (Math.abs(dx) > 50) openLB(lbIdx + (dx < 0 ? 1 : -1));
+  tx = null;
+});
+
+window.addEventListener("hashchange", render);
+fetch("data.json", { cache: "no-cache" }).then(r => r.json()).then(d => { DATA = d; render(); })
+  .catch(() => ($("#view").innerHTML = `<p class="empty">加载失败，请检查网络后刷新</p>`));
+render();
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");

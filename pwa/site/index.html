@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>S&amp;A 时光簿</title>
+<meta name="description" content="个人整理的日程与图片资料簿">
+<meta name="theme-color" content="#F5F2EC">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/favicon-32.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="S&amp;A 时光簿">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <button class="back" id="back" aria-label="返回" hidden>‹</button>
+  <h1 id="title">S&amp;A 时光簿</h1>
+</header>
+<main id="view" class="view"><p class="empty">加载中…</p></main>
+<nav class="tabs" aria-label="主导航">
+  <a href="#home" data-tab="home">首页</a>
+  <a href="#sched" data-tab="sched">行程</a>
+  <a href="#events" data-tab="events">大事记</a>
+  <a href="#album" data-tab="album">相册</a>
+  <a href="#me" data-tab="me">我的</a>
+</nav>
+<div class="lightbox" id="lb" hidden>
+  <button class="lb-close" id="lb-close" aria-label="关闭">×</button>
+  <button class="lb-nav lb-prev" id="lb-prev" aria-label="上一张">‹</button>
+  <img id="lb-img" alt="">
+  <button class="lb-nav lb-next" id="lb-next" aria-label="下一张">›</button>
+  <div class="lb-cap" id="lb-cap"></div>
+</div>
+<script src="app.js"></script>
+</body>
+</html>

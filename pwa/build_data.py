@@ -1,0 +1,249 @@
+"""
+把 Supabase + sejourn.ics 里「可以公开给手机网页(PWA)看」的数据导成 pwa/site/data.json。
+
+由 .github/workflows/pwa_deploy.yml 定时跑,跑完连同静态页面一起部署到 Cloudflare Pages。
+只导这些(和原小程序方案一致):
+  - 行程:过去 30 天 ~ 未来 60 天的真实行程(跳过 [AN_AUTO]/[EU_AUTO]/[EP_MAYBE]/[COUNCIL_AUTO] 推测条目);
+    标题机翻成中文、国名换国旗;标题命中 sensitive.WORDS(涉华)的整条不上,日志里列出来
+  - 相册:images 表 miniapp=true、且不是「私下照片」的,按 album(#标签)分合集
+  - 大事记:只收两人(person = S&A / 两人)的条目
+  - 首页海报:管理员置顶的同框事件(profile_items featured_moment),没置顶取最新 S&A 事件
+不导新闻、简报。
+
+环境变量:SUPABASE_URL、SUPABASE_SERVICE_KEY。
+翻译缓存:pwa/.cache/translations.json(workflow 用 actions/cache 在 run 之间保留)。
+"""
+import json
+import os
+import pathlib
+import re
+import sys
+from datetime import date, datetime, timedelta, timezone
+
+import requests
+
+ROOT = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(ROOT.parent / "telegram-bot"))
+import sb          # noqa: E402
+import sensitive   # noqa: E402
+
+OUT = ROOT / "site" / "data.json"
+CACHE = ROOT / ".cache" / "translations.json"
+ICS_URL = "https://raw.githubusercontent.com/Gabby-Zhang/sejourn-calendar/main/sejourn.ics"
+
+SS, GA = "Stéphane Séjourné", "Gabriel Attal"
+SA_NAMES = {"S&A", "两人"}
+PREDICTED = ("[AN_AUTO]", "[EU_AUTO]", "[EP_MAYBE]", "[COUNCIL_AUTO]")
+PAST_DAYS, FUTURE_DAYS = 14, 60
+_CJK = re.compile(r"[\u4e00-\u9fff]")
+
+
+def who(person):
+    if person in SA_NAMES:
+        return "sa"
+    return {SS: "ss", GA: "ga"}.get(person, "")
+
+
+def img_url(url):
+    """和 utils/ui.gdrive_to_img_url 一样:Google Drive 分享链接 → 可直接显示的图片地址。"""
+    url = (url or "").strip().split("\n")[0].split(",")[0].strip()
+    if "/file/d/" in url:
+        return f"https://lh3.googleusercontent.com/d/{url.split('/file/d/')[1].split('/')[0]}"
+    if "drive.google.com" in url and "id=" in url:
+        return f"https://lh3.googleusercontent.com/d/{url.split('id=')[1].split('&')[0]}"
+    return url
+
+
+# ── 翻译(Google 免费接口,同 telegram-bot/push.py)──────────────
+_cache = {}
+_tr_down = False     # 翻译接口连续失败就别再试,原文照样上
+
+
+def zh(text):
+    global _tr_down
+    text = (text or "").strip()
+    if not text or _CJK.search(text):
+        return text
+    if text in _cache:
+        return _cache[text]
+    if _tr_down:
+        return text
+    try:
+        r = requests.get("https://translate.googleapis.com/translate_a/single", timeout=10, params={
+            "client": "gtx", "sl": "auto", "tl": "zh-CN", "dt": "t", "q": text[:500]})
+        r.raise_for_status()
+        out = "".join(seg[0] for seg in r.json()[0] if seg and seg[0]).strip()
+    except Exception as e:
+        print(f"  翻译失败,本次其余标题保留原文({type(e).__name__}):{text[:60]}")
+        _tr_down = True
+        return text          # 不缓存,下次再试
+    _cache[text] = out or text
+    return _cache[text]
+
+
+# ── 行程 ──────────────────────────────────────────────────
+def parse_ics(text):
+    """同行程日历页 _parse_ics。"""
+    events, cur = [], {}
+    for raw in text.splitlines():
+        line = raw.strip()
+        if line == "BEGIN:VEVENT":
+            cur = {}
+        elif line == "END:VEVENT":
+            if cur.get("title") and cur.get("date"):
+                events.append(cur)
+            cur = {}
+        elif line.startswith("SUMMARY:"):
+            cur["title"] = line[8:].replace("\\,", ",").replace("\\n", " ").strip()
+        elif line.startswith("DTSTART"):
+            v = line.split(":")[-1][:8]
+            try:
+                cur["date"] = date(int(v[:4]), int(v[4:6]), int(v[6:8])).isoformat()
+            except (ValueError, IndexError):
+                pass
+        elif line.startswith("LOCATION:"):
+            cur["location"] = line[9:].replace("\\,", ",").strip()
+        elif line.startswith("DESCRIPTION:") and "description" not in cur:
+            cur["description"] = line[12:].replace("\\n", " ").replace("\\,", ",").strip()
+        elif line.startswith("URL:"):
+            cur["source_url"] = line[4:].strip()
+    return events
+
+
+_STOP = {"sejourne", "stephane", "gabriel", "attal", "executive", "president", "vice", "commission",
+         "commissioner", "european", "europeenne", "meets", "meeting", "rencontre", "rencontrer", "with",
+         "avec", "dans", "pour", "matinee", "apres", "midi", "soir", "bruxelles", "brussels", "paris",
+         "about", "their", "sur", "les", "des", "une", "the", "and"}
+
+
+def _tokens(title):
+    """标题里有区分度的词(去重音、去常见词),用来判断同人同日两条是不是一件事。"""
+    import unicodedata
+    t = unicodedata.normalize("NFKD", title.lower()).encode("ascii", "ignore").decode()
+    return {w for w in re.findall(r"[a-z]{4,}", t) if w not in _STOP}
+
+
+def source_label(desc):
+    d = desc or ""
+    for tag, label in (("[EU_AV]", "有照片"), ("[NEWS_AUTO]", "新闻"), ("[PLAYBOOK]", "Playbook"),
+                       ("[TELEGRAM]", "截图"), ("[MANUAL]", "手动"), ("[EP_AGENDA]", "议会议程")):
+        if tag in d:
+            return label
+    return "官方日程"
+
+
+def schedule():
+    today = date.today()
+    lo, hi = (today - timedelta(days=PAST_DAYS)).isoformat(), (today + timedelta(days=FUTURE_DAYS)).isoformat()
+    raw = []
+    try:
+        r = requests.get(ICS_URL, timeout=20)
+        r.raise_for_status()
+        for e in parse_ics(r.text):
+            raw.append({**e, "person": SS})
+    except Exception as e:
+        print(f"⚠️ ICS 读取失败:{e}")
+    for row in sb.get_all("schedule", {"select": "person,event_date,title,location,description,source_url",
+                                       "event_date": f"gte.{lo}"}):
+        raw.append({"person": row.get("person"), "date": str(row.get("event_date") or "")[:10],
+                    "title": row.get("title"), "location": row.get("location"),
+                    "description": row.get("description"), "source_url": row.get("source_url")})
+
+    out, seen, held, kept = [], set(), [], {}
+    for e in sorted(raw, key=lambda x: x.get("date") or ""):
+        d, title, desc = e.get("date") or "", (e.get("title") or "").strip(), e.get("description") or ""
+        p = who(e.get("person"))
+        if not (lo <= d <= hi) or not title or not p or any(t in desc for t in PREDICTED):
+            continue
+        key = (p, d, re.sub(r"\W+", "", title.lower())[:40])
+        if key in seen:
+            continue
+        seen.add(key)
+        # 同人同日、有 ≥2 个有区分度的词重合 → 同一件事的另一种写法(Playbook/官网/ICS),留先到的(ICS 在前)
+        toks = _tokens(title)
+        if any(len(toks & t) >= 2 for t in kept.get((p, d), [])):
+            continue
+        kept.setdefault((p, d), []).append(toks)
+        title_zh = sensitive.flagify(zh(title))
+        if sensitive.hits(title) or sensitive.hits(title_zh):
+            held.append(f"{d} {title}")
+            continue
+        url = e.get("source_url") or ""
+        out.append({"date": d, "p": p, "title": title_zh, "orig": title if title_zh != title else "",
+                    "loc": sensitive.flagify(zh(e.get("location") or "")), "src": source_label(desc),
+                    "url": url if url.startswith("http") else ""})
+    if held:
+        print(f"涉华敏感词,未上网页的行程 {len(held)} 条:")
+        for h in held:
+            print("  -", h)
+    return out
+
+
+# ── 相册 ──────────────────────────────────────────────────
+def albums():
+    rows = sb.get_all("images", {"select": "id,title,person,date,credit,album,tag,drive_url",
+                                 "miniapp": "is.true", "order": "date.desc,id.desc"})
+    groups = {}
+    for r in rows:
+        if r.get("tag") == "私下照片" or not r.get("drive_url"):
+            continue
+        name = (r.get("album") or "").strip() or f"{str(r.get('date') or '')[:7]} 零散"
+        groups.setdefault(name, []).append({
+            "url": img_url(r["drive_url"]), "title": sensitive.flagify(r.get("title") or ""),
+            "date": str(r.get("date") or "")[:10], "credit": r.get("credit") or "",
+            "p": who(r.get("person"))})
+    out = []
+    for name, photos in groups.items():
+        ps = {ph["p"] for ph in photos if ph["p"]}
+        credits = sorted({ph["credit"] for ph in photos if ph["credit"]})
+        out.append({"name": name, "p": "sa" if len(ps) > 1 else (ps.pop() if ps else ""),
+                    "credit": " / ".join(credits[:2]), "date": max(ph["date"] for ph in photos),
+                    "photos": photos})
+    out.sort(key=lambda a: a["date"], reverse=True)
+    return out
+
+
+# ── 大事记 / 首页海报 ───────────────────────────────────────
+def moments():
+    rows = sb.get_all("events", {"select": "id,date,person,title,note,tag,image_url,source_url",
+                                 "person": "in.(\"S&A\",\"两人\")", "order": "date.desc"})
+    out = []
+    for r in rows:
+        if not r.get("date") or not r.get("title"):
+            continue
+        out.append({"id": r["id"], "date": str(r["date"])[:10], "title": sensitive.flagify(r["title"]),
+                    "note": sensitive.flagify(r.get("note") or ""),
+                    "tag": (r.get("tag") or "").split(" · ")[0].strip(),
+                    "img": img_url(r.get("image_url")), "url": r.get("source_url") or ""})
+    return out
+
+
+def featured(ms):
+    fid = None
+    try:
+        rows = sb.get_all("profile_items", {"select": "value", "person": "eq.S&A",
+                                            "section": "eq.featured_moment", "key": "eq.event_id"})
+        if rows and str(rows[0].get("value") or "").strip():
+            fid = int(rows[0]["value"])
+    except Exception as e:
+        print(f"⚠️ 置顶读取失败:{e}")
+    return next((m for m in ms if m["id"] == fid), None) or (ms[0] if ms else None)
+
+
+def main():
+    global _cache
+    if CACHE.exists():
+        _cache = json.loads(CACHE.read_text("utf-8"))
+    ms = moments()
+    data = {"generated_at": datetime.now(timezone.utc).isoformat(timespec="minutes"),
+            "featured": featured(ms), "schedule": schedule(), "albums": albums(), "moments": ms}
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    OUT.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), "utf-8")
+    CACHE.parent.mkdir(parents=True, exist_ok=True)
+    CACHE.write_text(json.dumps(_cache, ensure_ascii=False), "utf-8")
+    print(f"✅ data.json:行程 {len(data['schedule'])}、合集 {len(data['albums'])}"
+          f"(照片 {sum(len(a['photos']) for a in data['albums'])})、两人大事记 {len(ms)}")
+
+
+if __name__ == "__main__":
+    main()

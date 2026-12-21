@@ -20,6 +20,7 @@ on:
       - "Sync schedule → 大事记"
       - "Telegram realtime push"
       - "Telegram daily summary"
+      - "PWA build & deploy"
     types: [completed]
 
 jobs:

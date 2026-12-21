@@ -5,3 +5,7 @@ __pycache__/
 *.xlsx
 *.csv
 backup/
+
+# PWA:CI 里生成,不进 git
+pwa/site/data.json
+pwa/.cache/

@@ -1,0 +1,69 @@
+name: PWA build & deploy
+
+# 手机网页「S&A 时光簿」(PWA):pwa/build_data.py 从 Supabase + sejourn.ics 导出可公开的数据 → pwa/site/data.json,
+# 连同静态页面一起部署到 Cloudflare Pages(免费)。导什么、不导什么见 build_data.py 顶部说明。
+# 触发:cron-job.org 每 30 分钟打 workflow_dispatch(GH 自带 schedule 只作兜底);改了 pwa/ 推到 main 也会跑。
+# 照片机器人收图后,最多等 30 分钟网页就能看到。
+# 需要 Actions secrets:CLOUDFLARE_API_TOKEN(Pages 编辑权限)、CLOUDFLARE_ACCOUNT_ID;缺了只生成不部署。
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 */3 * * *"
+  push:
+    branches: [main]
+    paths: ["pwa/**", ".github/workflows/pwa_deploy.yml"]
+
+concurrency:
+  group: pwa-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      PAGES_PROJECT: sa-shiguangbu
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Python deps
+        run: pip install requests
+
+      - name: Restore translation cache
+        uses: actions/cache/restore@v4
+        with:
+          path: pwa/.cache
+          key: pwa-tr-${{ github.run_id }}
+          restore-keys: pwa-tr-
+
+      - name: Build data.json
+        env:
+          SUPABASE_URL:         ${{ secrets.SUPABASE_URL }}
+          SUPABASE_KEY:         ${{ secrets.SUPABASE_KEY }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+        run: python3 pwa/build_data.py
+
+      - name: Save translation cache
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: pwa/.cache
+          key: pwa-tr-${{ github.run_id }}
+
+      - name: Deploy to Cloudflare Pages
+        env:
+          CLOUDFLARE_API_TOKEN:  ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::warning::没配 CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID,只生成了 data.json,没部署"
+            exit 0
+          fi
+          # 第一次部署前项目还不存在,先建(已存在会报错,忽略)
+          npx --yes wrangler@3 pages project create "$PAGES_PROJECT" --production-branch main >/dev/null 2>&1 || true
+          npx --yes wrangler@3 pages deploy pwa/site --project-name "$PAGES_PROJECT" --branch main --commit-dirty=true
