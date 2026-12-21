@@ -1,6 +1,6 @@
 name: PWA build & deploy
 
-# 手机网页「S&A 时光簿」(PWA):pwa/build_data.py 从 Supabase + sejourn.ics 导出可公开的数据 → pwa/site/data.json,
+# 手机网页「S&A 档案馆」(PWA):pwa/build_data.py 从 Supabase + sejourn.ics 导出可公开的数据 → pwa/site/data.json,
 # 连同静态页面一起部署到 Cloudflare Pages(免费)。导什么、不导什么见 build_data.py 顶部说明。
 # 触发:cron-job.org 每 30 分钟打 workflow_dispatch(GH 自带 schedule 只作兜底);改了 pwa/ 推到 main 也会跑。
 # 照片机器人收图后,最多等 30 分钟网页就能看到。
@@ -23,7 +23,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
-      PAGES_PROJECT: sa-shiguangbu
+      PAGES_PROJECT: sa-archive
     steps:
       - uses: actions/checkout@v4
 

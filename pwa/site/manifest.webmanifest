@@ -1,6 +1,6 @@
 {
-  "name": "S&A 时光簿",
-  "short_name": "S&A 时光簿",
+  "name": "S&A 档案馆",
+  "short_name": "S&A 档案馆",
   "description": "个人整理的日程与图片资料簿",
   "lang": "zh-CN",
   "start_url": "./#home",

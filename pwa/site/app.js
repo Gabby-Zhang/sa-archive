@@ -1,9 +1,9 @@
-// S&A 时光簿 · 手机网页(PWA)。数据来自同目录 data.json(pwa/build_data.py 定时生成)。
+// S&A 档案馆 · 手机网页(PWA)。数据来自同目录 data.json(pwa/build_data.py 定时生成)。
 "use strict";
 
 const WHO = { ss: "塞若内", ga: "阿塔尔", sa: "两人" };
 const WD = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
-const TITLES = { home: "S&A 时光簿", sched: "行程", events: "大事记", album: "相册", me: "我的", digest: "每日简报" };
+const TITLES = { home: "S&A 档案馆", sched: "行程", events: "大事记", album: "相册", me: "我的", digest: "每日简报" };
 const $ = s => document.querySelector(s);
 let DATA = null, schedWho = "all", lbList = [], lbIdx = 0;
 
