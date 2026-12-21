@@ -25,7 +25,6 @@ import requests
 ROOT = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT.parent / "telegram-bot"))
 import sb          # noqa: E402
-import sensitive   # noqa: E402
 
 OUT = ROOT / "site" / "data.json"
 CACHE = ROOT / ".cache" / "translations.json"
@@ -164,10 +163,10 @@ def schedule():
         if any(len(toks & t) >= 2 for t in kept.get((p, d), [])):
             continue
         kept.setdefault((p, d), []).append(toks)
-        title_zh = sensitive.flagify(zh(title))
+        title_zh = zh(title)
         url = e.get("source_url") or ""
         out.append({"date": d, "p": p, "title": title_zh, "orig": title if title_zh != title else "",
-                    "loc": sensitive.flagify(zh(e.get("location") or "")), "src": source_label(desc),
+                    "loc": zh(e.get("location") or ""), "src": source_label(desc),
                     "url": url if url.startswith("http") else ""})
     return out
 
@@ -186,7 +185,7 @@ def albums():
             continue
         name = (r.get("album") or "").strip() or f"{str(r.get('date') or '')[:7]} 零散"
         groups.setdefault(name, []).append({
-            "url": img_url(r["drive_url"]), "title": sensitive.flagify(r.get("title") or ""),
+            "url": img_url(r["drive_url"]), "title": (r.get("title") or ""),
             "date": str(r.get("date") or "")[:10], "credit": r.get("credit") or "",
             "p": who(r.get("person"))})
     out = []
@@ -208,8 +207,8 @@ def moments():
     for r in rows:
         if not r.get("date") or not r.get("title"):
             continue
-        out.append({"id": r["id"], "date": str(r["date"])[:10], "title": sensitive.flagify(r["title"]),
-                    "note": sensitive.flagify(r.get("note") or ""),
+        out.append({"id": r["id"], "date": str(r["date"])[:10], "title": r["title"],
+                    "note": (r.get("note") or ""),
                     "tag": (r.get("tag") or "").split(" · ")[0].strip(),
                     "img": img_url(r.get("image_url")), "url": r.get("source_url") or ""})
     return out

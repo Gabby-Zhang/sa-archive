@@ -37,7 +37,6 @@ from datetime import date, datetime, timedelta
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import sb  # noqa: E402
-import sensitive  # noqa: E402
 import tg  # noqa: E402
 
 PENDING = "待定"
@@ -312,7 +311,7 @@ def handle_digest(msg, row, text):
     elif word in ("不发", "不发布", "撤回", "删除"):
         patch, done = {"status": "rejected", "final": None}, "🚫 已从网页撤下这天的简报"
     else:
-        patch, done = {"status": "published", "final": sensitive.flagify(text.strip())}, "✅ 网页已换成修改版"
+        patch, done = {"status": "published", "final": text.strip()}, "✅ 网页已换成修改版"
     patch["published_at"] = datetime.utcnow().isoformat(timespec="seconds") + "Z"
     requests.patch(f"{sb.URL}/rest/v1/daily_digest", params={"day": f"eq.{row['day']}"}, json=patch,
                    timeout=30, headers={**sb.HDR, "Content-Type": "application/json"}).raise_for_status()

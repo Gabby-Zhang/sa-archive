@@ -2,7 +2,7 @@
 """
 每日简报 → 手机网页(PWA):存进 daily_digest 就算发布(网页每 30 分钟同步),再用照片机器人发一份给管理员,
 可以回复改稿或撤下。(原小程序方案要求先审后发;改成网页后不受小程序审核约束,2026-12 改为自动发布。)
-国名自动换成国旗 emoji(🇨🇳 🇫🇷 …,见 sensitive.flagify),修改版发回来也会再换一遍。
+国名保持正常文字(2026-12 起不再换国旗 emoji)。
 
   python3 telegram-bot/digest.py submit <summary.txt>
 
@@ -27,7 +27,6 @@ from zoneinfo import ZoneInfo
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import sb  # noqa: E402
-import sensitive  # noqa: E402
 
 PARIS = ZoneInfo("Europe/Paris")
 HOWTO = "已自动发布到网页。要改:回复这条消息发修改后的全文 · 「不发」从网页撤下"
@@ -39,8 +38,7 @@ def today():
 
 
 def submit(path):
-    # 国名先换成国旗 emoji(sensitive.flagify),消息里看到的就是网页上显示的样子
-    draft = sensitive.flagify(pathlib.Path(path).read_text().strip())
+    draft = pathlib.Path(path).read_text().strip()
     if not draft:
         sys.exit("汇总是空的,不存草稿")
     day = today()
