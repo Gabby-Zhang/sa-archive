@@ -181,8 +181,12 @@ def schedule():
 
 # ── 相册 ──────────────────────────────────────────────────
 def albums():
-    rows = sb.get_all("images", {"select": "id,title,person,date,credit,album,tag,drive_url",
-                                 "miniapp": "is.true", "order": "date.desc,id.desc"})
+    try:
+        rows = sb.get_all("images", {"select": "id,title,person,date,credit,album,tag,drive_url",
+                                     "miniapp": "is.true", "order": "date.desc,id.desc"})
+    except Exception as e:   # 多半是 scripts/sql/2026-12_images_miniapp.sql 还没跑
+        print(f"⚠️ 相册读取失败(images 表缺 miniapp/credit/album 列?):{e}")
+        return []
     groups = {}
     for r in rows:
         if r.get("tag") == "私下照片" or not r.get("drive_url"):
