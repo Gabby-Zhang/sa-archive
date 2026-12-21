@@ -4,11 +4,11 @@
 由 .github/workflows/pwa_deploy.yml 定时跑,跑完连同静态页面一起部署到 Cloudflare Pages。
 只导这些(和原小程序方案一致):
   - 行程:过去 30 天 ~ 未来 60 天的真实行程(跳过 [AN_AUTO]/[EU_AUTO]/[EP_MAYBE]/[COUNCIL_AUTO] 推测条目);
-    标题机翻成中文、国名换国旗;标题命中 sensitive.WORDS(涉华)的整条不上,日志里列出来
+    标题机翻成中文、国名换国旗(网页不受小程序审核约束,涉华条目照常上)
   - 相册:images 表 miniapp=true、且不是「私下照片」的,按 album(#标签)分合集
   - 大事记:只收两人(person = S&A / 两人)的条目
   - 首页海报:管理员置顶的同框事件(profile_items featured_moment),没置顶取最新 S&A 事件
-不导新闻、简报。
+  - 每日简报:daily_digest 最近 14 天,有修改版用修改版;管理员回复「不发」(status=rejected)的不上
 
 环境变量:SUPABASE_URL、SUPABASE_SERVICE_KEY。
 翻译缓存:pwa/.cache/translations.json(workflow 用 actions/cache 在 run 之间保留)。
@@ -149,7 +149,7 @@ def schedule():
                     "title": row.get("title"), "location": row.get("location"),
                     "description": row.get("description"), "source_url": row.get("source_url")})
 
-    out, seen, held, kept = [], set(), [], {}
+    out, seen, kept = [], set(), {}
     for e in sorted(raw, key=lambda x: x.get("date") or ""):
         d, title, desc = e.get("date") or "", (e.get("title") or "").strip(), e.get("description") or ""
         p = who(e.get("person"))
@@ -165,17 +165,10 @@ def schedule():
             continue
         kept.setdefault((p, d), []).append(toks)
         title_zh = sensitive.flagify(zh(title))
-        if sensitive.hits(title) or sensitive.hits(title_zh):
-            held.append(f"{d} {title}")
-            continue
         url = e.get("source_url") or ""
         out.append({"date": d, "p": p, "title": title_zh, "orig": title if title_zh != title else "",
                     "loc": sensitive.flagify(zh(e.get("location") or "")), "src": source_label(desc),
                     "url": url if url.startswith("http") else ""})
-    if held:
-        print(f"涉华敏感词,未上网页的行程 {len(held)} 条:")
-        for h in held:
-            print("  -", h)
     return out
 
 
@@ -234,19 +227,33 @@ def featured(ms):
     return next((m for m in ms if m["id"] == fid), None) or (ms[0] if ms else None)
 
 
+# ── 每日简报 ──────────────────────────────────────────────
+def digests():
+    lo = (date.today() - timedelta(days=14)).isoformat()
+    try:
+        rows = sb.get_all("daily_digest", {"select": "day,draft,final,status", "day": f"gte.{lo}",
+                                           "status": "neq.rejected", "order": "day.desc"})
+    except Exception as e:   # 多半是 daily_digest 表还没建(scripts/sql/2026-12_images_miniapp.sql)
+        print(f"⚠️ 简报读取失败:{e}")
+        return []
+    return [{"day": str(r["day"])[:10], "text": r.get("final") or r.get("draft") or ""}
+            for r in rows if (r.get("final") or r.get("draft"))]
+
+
 def main():
     global _cache
     if CACHE.exists():
         _cache = json.loads(CACHE.read_text("utf-8"))
     ms = moments()
     data = {"generated_at": datetime.now(timezone.utc).isoformat(timespec="minutes"),
-            "featured": featured(ms), "schedule": schedule(), "albums": albums(), "moments": ms}
+            "featured": featured(ms), "schedule": schedule(), "albums": albums(), "moments": ms,
+            "digests": digests()}
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), "utf-8")
     CACHE.parent.mkdir(parents=True, exist_ok=True)
     CACHE.write_text(json.dumps(_cache, ensure_ascii=False), "utf-8")
     print(f"✅ data.json:行程 {len(data['schedule'])}、合集 {len(data['albums'])}"
-          f"(照片 {sum(len(a['photos']) for a in data['albums'])})、两人大事记 {len(ms)}")
+          f"(照片 {sum(len(a['photos']) for a in data['albums'])})、两人大事记 {len(ms)}、简报 {len(data['digests'])}")
 
 
 if __name__ == "__main__":

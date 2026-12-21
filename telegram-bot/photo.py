@@ -308,18 +308,16 @@ def handle_digest(msg, row, text):
     import requests
     word = text.strip().strip("。.!！ ")
     if word in ("发布", "可以", "ok", "OK", "好"):
-        patch, done = {"status": "published", "final": row["draft"]}, "✅ 已发布(原文)"
+        patch, done = {"status": "published", "final": row["draft"]}, "✅ 已恢复原文"
     elif word in ("不发", "不发布", "撤回", "删除"):
-        patch, done = {"status": "rejected", "final": None}, "🚫 这天的简报不进小程序"
+        patch, done = {"status": "rejected", "final": None}, "🚫 已从网页撤下这天的简报"
     else:
-        patch, done = {"status": "published", "final": sensitive.flagify(text.strip())}, "✅ 已按修改版发布"
+        patch, done = {"status": "published", "final": sensitive.flagify(text.strip())}, "✅ 网页已换成修改版"
     patch["published_at"] = datetime.utcnow().isoformat(timespec="seconds") + "Z"
     requests.patch(f"{sb.URL}/rest/v1/daily_digest", params={"day": f"eq.{row['day']}"}, json=patch,
                    timeout=30, headers={**sb.HDR, "Content-Type": "application/json"}).raise_for_status()
     sb.audit("update", "daily_digest", row["day"], f"简报审核 · {done}", who=WHO)
-    left = sensitive.hits(patch.get("final") or "")
-    extra = f"\n⚠️ 发布版里还有敏感词:{'、'.join(left)}(要改的话再回复一次草稿)" if left else ""
-    reply(msg, f"{done}:{row['day']}{extra}")
+    reply(msg, f"{done}:{row['day']}(网页最多 30 分钟后更新)")
 
 
 def handle_edit(msg, text):

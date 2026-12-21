@@ -3,7 +3,7 @@
 
 const WHO = { ss: "塞若内", ga: "阿塔尔", sa: "两人" };
 const WD = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
-const TITLES = { home: "S&A 时光簿", sched: "行程", events: "大事记", album: "相册", me: "我的" };
+const TITLES = { home: "S&A 时光簿", sched: "行程", events: "大事记", album: "相册", me: "我的", digest: "每日简报" };
 const $ = s => document.querySelector(s);
 let DATA = null, schedWho = "all", lbList = [], lbIdx = 0;
 
@@ -56,6 +56,10 @@ function home() {
   const week = upcoming.filter(e => daysFrom(e.date) <= 7).slice(0, 6);
   out.push(`<section class="sec"><div class="sec-head"><h2>本周行程</h2><a class="more" href="#sched">全部行程 ›</a></div>
     <div class="box">${week.length ? week.map(e => itemHTML(e)).join("") : `<p class="empty">未来 7 天暂无公开行程</p>`}</div></section>`);
+
+  const dg = (DATA.digests || [])[0];
+  if (dg) out.push(`<section class="sec"><div class="sec-head"><h2>${dg.day === t ? "今日简报" : "最新简报"}</h2><a class="more" href="#digest">往期 ›</a></div>
+    <a class="box digest clamp" href="#digest"><div class="dg-day">${+dg.day.slice(5, 7)} 月 ${+dg.day.slice(8)} 日</div>${esc(dg.text)}</a></section>`);
 
   const a = DATA.albums[0];
   if (a) {
@@ -128,6 +132,14 @@ function album(name) {
     <div class="photos">${a.photos.map((p, i) => `<button data-i="${i}" ${bg(p.url)} aria-label="看大图 ${i + 1}"></button>`).join("")}</div>`;
 }
 
+// ── 每日简报(往期)──
+function digest() {
+  const ds = DATA.digests || [];
+  if (!ds.length) return `<p class="empty">还没有简报</p>`;
+  return ds.map(d => `<div class="box digest"><div class="dg-day">${+d.day.slice(5, 7)} 月 ${+d.day.slice(8)} 日 · ${wd(d.day)}</div>${esc(d.text)}</div>`).join("")
+    + `<p class="foot">简报根据当天公开报道和行程整理，仅供参考。</p>`;
+}
+
 // ── 我的 ──
 function me() {
   const otd = onThisDay();
@@ -154,10 +166,10 @@ function render() {
   const [tab, sub] = h.startsWith("album/") ? ["album", h.slice(6)] : [h, null];
   const view = $("#view");
   document.querySelectorAll(".tabs a").forEach(a => a.classList.toggle("on", a.dataset.tab === tab));
-  $("#back").hidden = !sub;
+  $("#back").hidden = !sub && tab !== "digest";
   $("#title").textContent = sub ? "#" + sub : (TITLES[tab] || TITLES.home);
   if (!DATA) return;
-  const fn = { home, sched, events, album: () => sub ? album(sub) : albums(), me }[tab] || home;
+  const fn = { home, sched, events, album: () => sub ? album(sub) : albums(), me, digest }[tab] || home;
   view.innerHTML = fn();
   window.scrollTo(0, 0);
 }
@@ -168,7 +180,7 @@ document.addEventListener("click", ev => {
   const ph = ev.target.closest(".photos [data-i]");
   if (ph) openLB(+ph.dataset.i);
 });
-$("#back").onclick = () => (history.length > 1 ? history.back() : (location.hash = "#album"));
+$("#back").onclick = () => (history.length > 1 ? history.back() : (location.hash = "#home"));
 
 function openLB(i) {
   lbIdx = (i + lbList.length) % lbList.length;
