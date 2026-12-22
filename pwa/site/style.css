@@ -76,7 +76,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .filters button.on { background: var(--navy); border-color: var(--navy); color: #F5F2EC; }
 .daylabel { font-size: 13px; color: var(--ink3); font-weight: 500; margin-bottom: -4px; }
 
-/* 照片合集 */
+/* 相册 */
 .collage { display: grid; grid-template-columns: 2fr 1fr; grid-template-rows: 1fr 1fr; gap: 6px; height: 220px; padding: 10px 10px 0; }
 .collage .c { border-radius: 10px; background: #EDE3CF center / cover no-repeat; position: relative; overflow: hidden; }
 .collage .c:first-child { grid-row: 1 / 3; }
@@ -86,10 +86,17 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .alb-foot b { font-size: 14px; }
 .btn { border: 1px solid #DDD7CB; border-radius: 16px; color: var(--sa); font-size: 13px; padding: 8px 14px;
   min-height: 36px; text-decoration: none; white-space: nowrap; background: none; }
-.grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.alb { text-decoration: none; display: flex; flex-direction: column; gap: 5px; }
-.alb .cover { width: 100%; aspect-ratio: 1; border-radius: 12px; background: #E3E7EF center / cover no-repeat; }
-.alb b { font-size: 14px; }
+.alb-f { display: flex; flex-direction: column; gap: 10px; }
+.alb-who { display: flex; border: 1px solid #DDD7CB; border-radius: 22px; background: var(--card); overflow: hidden; }
+.alb-who button { flex: 1; border: 0; background: none; min-height: 44px; font-size: 15px; color: var(--ink2); }
+.alb-who .on { background: var(--navy); color: #fff; font-weight: 700; }
+.alb-who .on[data-aw=ss] { background: var(--ss); } .alb-who .on[data-aw=ga] { background: var(--ga); color: var(--ink); }
+.alb-tags { display: flex; flex-wrap: wrap; gap: 8px; }
+.alb-tags button, .lb-cap button { border: 1px solid #DDD7CB; border-radius: 18px; background: var(--card); color: var(--ink2);
+  min-height: 36px; padding: 0 13px; font-size: 14px; }
+.alb-tags .on { background: #F3E1DC; border-color: var(--sa); color: var(--sa); font-weight: 700; }
+.alb-tags small { opacity: .75; margin-left: 4px; }
+.lb-cap button { margin: 8px 4px 0; }
 .who { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--ink2); }
 .dot { width: 8px; height: 8px; border-radius: 4px; flex-shrink: 0; }
 .credit { font-size: 11px; color: var(--ink3); }

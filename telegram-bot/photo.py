@@ -14,7 +14,7 @@ workflow telegram_photo.yml(repository_dispatch type telegram_photo)调用:
       来源  @账号(如 @gabrielattal)、欧委会 / EC / EU → © European Union、欧洲议会 / EP → © European Union – EP、
             或「来源:xxx」(写在最后或单独一行)
       日期  2026-12-03 / 12.03 / 12月3日;不写就用转发原消息的日期,再不行用发送日
-      合集  #标签(不带空格,如 #2026-11dump):同一个标签的照片归进同一个相册,dump 超过 10 张分几次发即可
+      标签  #dump #volta(可以写几个,标签里不带空格):网页相册按标签筛选;#SS #GA 归到人物。回复照片重写标签 = 整个换掉
       剩下的文字当图片说明
     一组图只有一张带说明时,整组都按这条说明存。
   · 认不出人物 → 先存为「待定」,机器人会提醒;**回复那张照片**补一句(如「老塔 ins」)就改好,整组一起改。
@@ -42,6 +42,7 @@ from datetime import date, datetime, timedelta
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import sb  # noqa: E402
 import tg  # noqa: E402
+from photo_tags import split_tags  # noqa: E402
 
 PENDING = "待定"
 UNDO_WORDS = {"撤回", "撤销", "删除", "/undo", "undo"}
@@ -49,7 +50,7 @@ TG_MAX = 20 * 1024 * 1024          # Telegram Bot API getFile 的上限
 LIMIT_MB = int(os.environ.get("GALLERY_LIMIT_MB") or 1000)  # Supabase 免费版 Storage 约 1GB
 WHO = "Telegram 照片机器人"
 HELP = ("发照片或视频(20MB 以内)给我就会存进图库并放进网页相册。\n"
-        "说明里写人物(老塔 / 塞若内 / 两人)、来源(@账号、欧委会、欧洲议会)、日期(12.03)、合集(#2026-11dump),都可以省略。\n"
+        "说明里写人物(老塔 / 塞若内 / 两人)、来源(@账号、欧委会、欧洲议会)、日期(12.03)、标签(#dump #volta,可以几个),都可以省略。\n"
         "回复某张照片补一句说明可以修改;回复照片发「撤回」删掉,「撤回 整组」删整组。")
 
 # SS / GA / SA 前后只要不是字母就算,#SS_June_Dump、#GA2026 也能认出(\b 把下划线、数字、汉字当成同一个词)
@@ -59,7 +60,7 @@ _PERSON = [
 ]
 _BOTH = re.compile(r"两人|同框|s&a|(?<![a-z])sa(?![a-z])", re.I)
 _HANDLE = re.compile(r"@([A-Za-z0-9_.]{2,40})")
-_ALBUM = re.compile(r"[#＃](\S{1,40})")
+_TAG = re.compile(r"[#＃]([^\s#＃,，、;；]{1,40})")
 _SRC_EXPLICIT = re.compile(r"来源\s*[:：]\s*([^\n，,;；]+)")  # 到换行/逗号为止,所以「来源」写在最后
 _SRC_EP = re.compile(r"欧洲议会|\bEP\b|european parliament", re.I)
 _SRC_EU = re.compile(r"欧委会|欧盟委员会|欧盟|理事会|\bEC\b|\bEU\b|european (union|commission)|council", re.I)
@@ -82,10 +83,10 @@ def parse_caption(text, today=None):
     text = (text or "").strip()
     meta, rest = {}, text
 
-    a = _ALBUM.search(rest)
-    if a:
-        meta["album"] = a.group(1)
-        rest = rest.replace(a.group(0), " ")
+    _, tags = split_tags(" ".join(_TAG.findall(rest)))   # 人物由下面的 _PERSON 从全文认
+    if tags:
+        meta["album"] = " ".join(tags)
+    rest = _TAG.sub(" ", rest)
 
     # @账号 里碰巧有 ss / ga 不算(@ss_fan);带姓的账号(@gabrielattal)照样算
     names = _HANDLE.sub(lambda m: m.group(0) if re.search(r"attal|s[ée]journ", m.group(0), re.I) else " ", text)
@@ -256,6 +257,7 @@ def _describe(row):
         bits.append(row["credit"])
     if row.get("title"):
         bits.append(row["title"][:40])
+    bits += ["#" + t for t in split_tags(row.get("album"))[1]]
     return " · ".join(b for b in bits if b)
 
 

@@ -5,7 +5,7 @@ const WHO = { ss: "塞若内", ga: "阿塔尔", sa: "两人" };
 const WD = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
 const TITLES = { home: "档案馆", sched: "行程", news: "新闻", events: "大事记", album: "相册", me: "提醒与关于", digest: "每日简报", missions: "塞若内行程汇总" };
 const $ = s => document.querySelector(s);
-let DATA = null, schedWho = "all", schedView = "cal", calYM = "", calDay = "", newsWho = "all", evWho = "sa", lbList = [], lbIdx = 0;
+let DATA = null, schedWho = "all", schedView = "cal", calYM = "", calDay = "", newsWho = "all", evWho = "sa", albWho = "all", albTag = "", lbList = [], lbIdx = 0;
 
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const bg = u => u ? `style="background-image:url('${esc(String(u).replace(/'/g, "%27").replace(/"/g, "%22"))}')"` : "";
@@ -17,7 +17,6 @@ const wd = s => WD[pd(s).getDay()];
 const daysFrom = s => Math.round((pd(s) - today()) / 86400000);
 const vid = p => p.video ? " vid" : "";
 const count = ps => { const v = ps.filter(p => p.video).length, n = ps.length - v; return [n && n + " 张", v && v + " 个视频"].filter(Boolean).join(" · "); };
-const albumHref = a => "#album/" + encodeURIComponent(a.name);
 
 function itemHTML(e, withDay = true) {
   const inner = `${withDay ? `<div class="day">${mmdd(e.date)}<small>${wd(e.date)}</small></div>` : ""}
@@ -69,14 +68,13 @@ function home() {
   if (top.length) out.push(`<section class="sec"><div class="sec-head"><h2>最新新闻</h2><a class="more" href="#news">全部新闻 ›</a></div>
     <div class="box">${top.map(n => newsHTML(n, true)).join("")}</div></section>`);
 
-  const a = DATA.albums[0];
-  if (a) {
-    const ph = a.photos, extra = ph.length - 3;
-    out.push(`<section class="sec"><div class="sec-head"><h2>照片合集</h2><a class="more" href="#album">全部合集 ›</a></div>
-      <div class="box"><a href="${albumHref(a)}" class="collage" aria-label="打开合集 ${esc(a.name)}">
+  const ph = DATA.photos;
+  if (ph.length) {
+    const extra = ph.length - 3;
+    out.push(`<section class="sec"><div class="sec-head"><h2>最新照片</h2><a class="more" href="#album">全部照片 ›</a></div>
+      <div class="box"><a href="#album" class="collage" aria-label="打开相册">
         ${ph.slice(0, 3).map((p, i) => `<div class="c${i === 2 && extra > 0 ? "" : vid(p)}" ${bg(p.url)}>${i === 2 && extra > 0 ? `<div class="plus">+${extra}</div>` : ""}</div>`).join("")}
-      </a><div class="alb-foot"><div><b>#${esc(a.name)}</b>${whoHTML(a.p, `共 ${count(ph)}${a.credit ? " · " + a.credit : ""}`)}</div>
-      <a class="btn" href="${albumHref(a)}">打开合集</a></div></div></section>`);
+      </a><div class="alb-foot">${whoHTML("", `共 ${count(ph)}`)}<a class="btn" href="#album">打开相册</a></div></div></section>`);
   }
 
   const otd = onThisDay();
@@ -207,23 +205,25 @@ function events() {
 }
 
 // ── 相册 ──
-function albums() {
-  if (!DATA.albums.length) return `<p class="empty">还没有照片合集</p>`;
-  const g = {};
-  DATA.albums.forEach(a => (g[a.date.slice(0, 7)] = g[a.date.slice(0, 7)] || []).push(a));
-  return Object.entries(g).map(([ym, as]) => `<section class="sec"><div class="month">${ym.slice(0, 4)} 年 ${+ym.slice(5)} 月</div>
-    <div class="grid2">${as.map(a => `<a class="alb" href="${albumHref(a)}"><div class="cover${vid(a.photos[0])}" ${bg(a.photos[0].url)}></div>
-      <b>#${esc(a.name)}</b>${whoHTML(a.p, count(a.photos))}${a.credit ? `<div class="credit">${esc(a.credit)}</div>` : ""}</a>`).join("")}</div></section>`).join("")
-    + `<p class="foot">点开合集看大图，左右切换。</p>`;
-}
-
-function album(name) {
-  const a = DATA.albums.find(x => x.name === name);
-  if (!a) return `<p class="empty">找不到这个合集</p>`;
-  lbList = a.photos;
-  return `<div>${whoHTML(a.p, `${count(a.photos)}${a.credit ? " · " + a.credit : ""}`)}</div>
-    ${a.photos.every(p => p.id != null) ? adminBtn("album", a.name, "编辑合集", "✏️ 编辑合集") : ""}
-    <div class="photos">${a.photos.map((p, i) => `<button data-i="${i}" class="${vid(p).trim()}" ${bg(p.url)} aria-label="${p.video ? "播放视频" : "看大图"} ${i + 1}"></button>`).join("")}</div>`;
+// 人物(两人同框的在 SS、GA 下都出现)+ 标签,可以叠加
+const ofWho = p => albWho === "all" || (albWho === "none" ? !p.p : p.p === albWho || p.p === "sa");
+function album() {
+  if (!DATA.photos.length) return `<p class="empty">还没有照片</p>`;
+  if (albWho === "none" && !(ADMIN && DATA.photos.some(p => !p.p))) albWho = "all";
+  const mine = DATA.photos.filter(ofWho), n = {}, g = {};
+  mine.forEach(p => p.tags.forEach(t => (n[t] = (n[t] || 0) + 1)));
+  if (albTag && !n[albTag]) n[albTag] = 0;      // 选中的始终显示,才能取消
+  const tags = Object.keys(n).sort((a, b) => n[b] - n[a] || a.localeCompare(b));
+  lbList = mine.filter(p => !albTag || p.tags.includes(albTag));
+  lbList.forEach((p, i) => (g[p.date.slice(0, 7)] = g[p.date.slice(0, 7)] || []).push([p, i]));
+  const whos = [["all", "全部"], ["ss", "SS"], ["ga", "GA"]];
+  if (ADMIN && DATA.photos.some(p => !p.p)) whos.push(["none", "没标人物"]);
+  return `<div class="alb-f"><div class="alb-who">${whos.map(([v, l]) => `<button data-aw="${v}" class="${albWho === v ? "on" : ""}" aria-pressed="${albWho === v}">${l}</button>`).join("")}</div>
+    ${tags.length ? `<div class="alb-tags">${tags.map(t => `<button data-at="${esc(t)}" class="${albTag === t ? "on" : ""}" aria-pressed="${albTag === t}">#${esc(t)}<small>${n[t]}</small></button>`).join("")}</div>` : ""}
+    ${lbList.length && (albTag || albWho !== "all") ? adminBtn("photos", "all", "批量编辑", `✏️ 批量编辑这 ${count(lbList)}`) : ""}</div>`
+    + (Object.entries(g).map(([ym, ps]) => `<section class="sec"><div class="month">${ym.slice(0, 4)} 年 ${+ym.slice(5)} 月</div>
+      <div class="photos">${ps.map(([p, i]) => `<button data-i="${i}" class="${vid(p).trim()}" ${bg(p.url)} aria-label="${p.video ? "播放视频" : "看大图"} ${i + 1}"></button>`).join("")}</div></section>`).join("")
+      || `<p class="empty">这个组合还没有照片</p>`);
 }
 
 // ── 每日简报 ──
@@ -342,14 +342,15 @@ function me() {
 // ── 路由 ──
 function render() {
   const h = decodeURIComponent(location.hash.slice(1) || "home");
-  const [tab, sub] = h.startsWith("album/") ? ["album", h.slice(6)] : [h, null];
+  if (h.startsWith("album/")) { albWho = "all"; albTag = h.slice(6); history.replaceState(null, "", "#album"); }   // 直达某个标签
+  const tab = h.split("/")[0];
   const view = $("#view");
   document.querySelectorAll(".tabs a").forEach(a => a.classList.toggle("on", a.dataset.tab === (tab === "missions" ? "sched" : tab)));   // 行程汇总算「行程」的二级页
-  $("#back").hidden = !sub && tab !== "digest" && tab !== "missions" && tab !== "me";
+  $("#back").hidden = tab !== "digest" && tab !== "missions" && tab !== "me";
   $("#mark").hidden = tab === "me";
-  $("#title").textContent = sub ? "#" + sub : (TITLES[tab] || TITLES.home);
+  $("#title").textContent = TITLES[tab] || TITLES.home;
   if (!DATA) return;
-  const fn = { home, sched, events, album: () => sub ? album(sub) : albums(), me, digest, missions, news }[tab] || home;
+  const fn = { home, sched, events, album, me, digest, missions, news }[tab] || home;
   view.innerHTML = fn();
   window.scrollTo(0, 0);
 }
@@ -367,6 +368,19 @@ document.addEventListener("click", ev => {
   if (nw) { newsWho = nw.dataset.nw; render(); return; }
   const ew = ev.target.closest("[data-ew]");
   if (ew) { evWho = ew.dataset.ew; render(); return; }
+  const aw = ev.target.closest("[data-aw]");
+  if (aw) {
+    albWho = aw.dataset.aw;
+    if (albTag && !DATA.photos.some(p => ofWho(p) && p.tags.includes(albTag))) albTag = "";   // 这个人没有这个标签
+    render(); return;
+  }
+  const at = ev.target.closest("[data-at]");
+  if (at) {
+    const t = at.dataset.at, inLB = at.closest(".lightbox");
+    albTag = !inLB && albTag === t ? "" : t;
+    if (inLB) $("#lb-close").click();
+    render(); return;
+  }
   if (ev.target.id === "push-on") {
     const topics = [...document.querySelectorAll(".push input:checked")].map(i => i.value);
     pushDo(() => pushOn(topics));
@@ -386,7 +400,8 @@ function openLB(i) {
   $("#lb-img").hidden = !!p.video;
   if (p.video) { v.poster = p.url; v.src = p.video; }
   else { v.removeAttribute("src"); $("#lb-img").src = p.url; }
-  $("#lb-cap").textContent = [p.title, p.date, p.credit && "来源：" + p.credit].filter(Boolean).join(" · ");
+  $("#lb-cap").innerHTML = esc([p.title, p.date, p.credit && "来源：" + p.credit].filter(Boolean).join(" · "))
+    + (p.tags.length ? `<div>${p.tags.map(t => `<button data-at="${esc(t)}">#${esc(t)}</button>`).join("")}</div>` : "");
   $("#lb-edit").hidden = !ADMIN || p.id == null;
   $("#lb-edit").dataset.id = p.id;
   $("#lb").hidden = false;

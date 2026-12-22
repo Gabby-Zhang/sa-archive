@@ -5,7 +5,7 @@ alter table images add column if not exists tg_msg   text;                   -- 
 alter table images add column if not exists tg_group text;                   -- 照片机器人:Telegram 相册 media_group_id
 create index if not exists images_tg_msg_idx   on images (tg_msg);
 create index if not exists images_tg_group_idx on images (tg_group);
-alter table images add column if not exists album    text;                   -- 合集/相册名(照片机器人说明里的 #标签,如 2026-11dump)
+alter table images add column if not exists album    text;                   -- 标签,可多个、空格隔开(照片机器人说明里的 #标签,如 "dump volta")
 create index if not exists images_album_idx on images (album);
 
 -- 每日简报:telegram_daily 写好汇总后存草稿,管理员在小程序机器人里审核(发布 / 改后发布 / 不发),小程序只同步 status = 'published'

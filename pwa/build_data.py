@@ -5,7 +5,7 @@
 只导这些(和原小程序方案一致):
   - 行程:过去 30 天 ~ 未来 60 天的真实行程(跳过 [AN_AUTO]/[EU_AUTO]/[EP_MAYBE]/[COUNCIL_AUTO] 推测条目);
     标题机翻成中文、国名换国旗(网页不受小程序审核约束,涉华条目照常上)
-  - 相册:images 表 miniapp=true、且不是「私下照片」的,按 album(#标签)分合集
+  - 相册:images 表 miniapp=true、且不是「私下照片」的,带标签(album 列,可多个),网页按人物 + 标签筛选
   - 大事记:两人(person = S&A / 两人)的进 moments;塞若内 / 阿塔尔单人的进 solo(大事记页切换着看,首页、月历、访客提醒都不用),
     单人的不含自动同步的「日常行程」。都连同「相关内容」链接(event_links,不含上传的 PDF 附件)
   - 首页海报:管理员置顶的同框事件(profile_items featured_moment),没置顶取最新 S&A 事件
@@ -33,6 +33,7 @@ import requests
 ROOT = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT.parent / "telegram-bot"))
 import sb          # noqa: E402
+from photo_tags import split_tags  # noqa: E402
 sys.path.insert(0, str(ROOT.parent))
 import visitor_push  # noqa: E402
 from utils import missions as mis, news_deleted, news_overrides, schedule_overrides  # noqa: E402
@@ -207,7 +208,7 @@ def translate_schedule(items):
 
 
 # ── 相册 ──────────────────────────────────────────────────
-def albums():
+def photos():
     cols = "id,title,person,date,credit,album,tag,drive_url"
     q = {"miniapp": "is.true", "order": "date.desc,id.desc"}
     try:
@@ -218,23 +219,16 @@ def albums():
     except Exception as e:   # 多半是 scripts/sql/2026-12_images_miniapp.sql 还没跑
         print(f"⚠️ 相册读取失败(images 表缺 miniapp/credit/album 列?):{e}")
         return []
-    groups = {}
+    out = []
     for r in rows:
         if r.get("tag") == "私下照片" or not r.get("drive_url"):
             continue
-        name = (r.get("album") or "").strip() or f"{str(r.get('date') or '')[:7]} 零散"
-        groups.setdefault(name, []).append({
+        person, tags = split_tags(r.get("album"))
+        out.append({
             "id": r["id"], "url": img_url(r["drive_url"]), "title": (r.get("title") or ""),
             "date": str(r.get("date") or "")[:10], "credit": r.get("credit") or "",
-            "p": who(r.get("person")), **({"video": r["video_url"]} if r.get("video_url") else {})})
-    out = []
-    for name, photos in groups.items():
-        ps = {ph["p"] for ph in photos if ph["p"]}
-        credits = sorted({ph["credit"] for ph in photos if ph["credit"]})
-        out.append({"name": name, "p": "sa" if len(ps) > 1 else (ps.pop() if ps else ""),
-                    "credit": " / ".join(credits[:2]), "date": max(ph["date"] for ph in photos),
-                    "photos": photos})
-    out.sort(key=lambda a: a["date"], reverse=True)
+            "p": who(r.get("person")) or who(person), "tags": tags,
+            **({"video": r["video_url"]} if r.get("video_url") else {})})
     return out
 
 
@@ -430,7 +424,8 @@ def main():
     translate_schedule([e for e in sched if e["date"] >= recent])
     fresh_news = news()
     translate_schedule([e for e in sched if e["date"] < recent])
-    data = {"generated_at": started, "featured": top, "pinned": pinned, "schedule": sched, "albums": albums(), "moments": ms, "solo": solo,
+    # albums 留空:还没换到新版的旧页面会读它,缺了会报错
+    data = {"generated_at": started, "featured": top, "pinned": pinned, "schedule": sched, "photos": photos(), "albums": [], "moments": ms, "solo": solo,
             "digests": digests(), "news": fresh_news, "push_key": visitor_push.public_key(),
             "app_ver": app_version()}
     OUT.parent.mkdir(parents=True, exist_ok=True)
@@ -438,8 +433,8 @@ def main():
     (OUT.parent / "missions.json").write_text(json.dumps(missions(), ensure_ascii=False, separators=(",", ":")), "utf-8")
     CACHE.parent.mkdir(parents=True, exist_ok=True)
     CACHE.write_text(json.dumps(_cache, ensure_ascii=False), "utf-8")
-    print(f"✅ data.json:行程 {len(data['schedule'])}、合集 {len(data['albums'])}"
-          f"(照片 {sum(len(a['photos']) for a in data['albums'])})、两人大事记 {len(ms)}、单人大事记 {len(solo)}、简报 {len(data['digests'])}、新闻 {len(data['news'])}")
+    print(f"✅ data.json:行程 {len(data['schedule'])}、照片 {len(data['photos'])}"
+          f"(没标人物 {sum(not p['p'] for p in data['photos'])})、两人大事记 {len(ms)}、单人大事记 {len(solo)}、简报 {len(data['digests'])}、新闻 {len(data['news'])}")
 
 
 if __name__ == "__main__":

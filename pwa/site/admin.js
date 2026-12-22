@@ -54,9 +54,10 @@ function adminApply(d) {
     }
     if (p.pin !== undefined) { d.pinned = p.pin !== null; if (d.pinned) d.featured = { id: p.pin }; continue; }
     if (p.photos) {
-      const hit = x => p.photos.includes(x.id), all = d.albums.flatMap(a => a.photos.map(ph => ({ ...ph, al: a.name })));
-      if (p.set) all.filter(hit).forEach(x => { const { album = x.al, ...rest } = p.set; Object.assign(x, rest, { al: album }); });
-      d.albums = groupAlbums(p.set ? all : all.filter(x => !hit(x)));
+      const hit = x => p.photos.includes(x.id);
+      if (p.set) d.photos.filter(hit).forEach(x => Object.assign(x, p.set));
+      else d.photos = d.photos.filter(x => !hit(x));
+      d.photos.sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id);
       continue;
     }
     if (p.del) d.schedule = d.schedule.filter(e => refOf(e) !== p.ref);
@@ -83,13 +84,13 @@ const adminEditBtn = e => ADMIN && refOf(e) ? `<button class="edit" data-edit="$
 const adminNewsBtn = n => ADMIN && n.ids ? `<button class="edit" data-news="${esc(n.ids[0])}" aria-label="编辑这条新闻">✏️</button>` : "";
 const adminBtn = (kind, id, label, text = "✏️") => ADMIN && id != null ? `<button class="edit" data-ed="${kind}" data-id="${esc(id)}" aria-label="${label}">${text}</button>` : "";
 const adminAdd = (kind, label) => ADMIN ? `<button class="btn add" data-ed="${kind}">＋ ${label}</button>` : "";
-const EDITORS = { poster: () => editPoster(), event: id => editEvent(+id), photo: id => editPhoto(+id), album: id => editAlbum(id),
+const EDITORS = { poster: () => editPoster(), event: id => editEvent(+id), photo: id => editPhoto(+id), photos: () => editPhotos(),
   "add-schedule": () => addSchedule(), "add-news": () => addNews(), "add-event": () => addEvent() };
 function adminBox() {
   const msg = adminMsg ? `<p class="msg" role="status">${esc(adminMsg)}</p>` : "";
   if (ADMIN) return `<div class="box install push admin"><h3>👑 管理员已登录</h3>
       行程、新闻、大事记：点每条的 ✏️ 改或删，页面上方「＋」添加<br>
-      相册：合集里点「编辑合集」；单张点开大图再点 ✏️<br>首页海报：点海报左上角 ✏️<br>
+      相册：单张点开大图再点 ✏️；先选人物或标签，再点「批量编辑」可以一起改<br>首页海报：点海报左上角 ✏️<br>
       简报：<a href="#digest">每日简报</a>里点「编辑」<br>改完自己马上看到，访客约 30 分钟后看到。
       <div class="btns"><button class="ghost" id="admin-out">退出登录</button></div>${msg}</div>`;
   return `<details class="box install push admin" ${adminMsg ? "open" : ""}><summary>管理员登录</summary>
@@ -243,53 +244,50 @@ function editPoster() {
 }
 
 // ── 相册 ──
-const allPhotos = () => DATA.albums.flatMap(a => a.photos.map(ph => ({ ...ph, al: a.name })));
-const isLoose = name => /^\d{4}-\d{2} 零散$/.test(name);         // 没有合集名的按月归在一起
 const photoOpts = () => [["", "待定"], ...PEOPLE_OPT];
-function groupAlbums(photos) {      // = build_data.albums
+// 和 telegram-bot/photo_tags.py 同一套规则;人物词不算标签,人物用旁边的下拉选
+const WHO_WORDS = new Set(["ss", "塞若内", "séjourné", "sejourne", "ga", "老塔", "阿塔尔", "attal", "sa", "s&a", "两人", "同框"]);
+const cleanTags = s => [...new Set((s || "").toLowerCase().split(/[\s#＃,，、;；]+/).filter(t => t && !WHO_WORDS.has(t)))];
+const afterPhotos = (ids, patch) => { $("#lb-close").click(); addPatch({ photos: ids, ...patch }); };
+// tagsOf(ph) = 这张改完后的标签,不动标签就不传。各张标签可能不同,按「标签 + 人物」分批存;
+// 人物要一起写:旧照片的人物是从 album 里的「SS」认出来的,换掉标签就丢了
+async function savePhotos(ps, set, tagsOf) {
   const g = new Map();
-  photos.sort((a, b) => b.date.localeCompare(a.date) || b.id - a.id).forEach(({ al, ...ph }) => {
-    const name = !al || isLoose(al) ? `${ph.date.slice(0, 7)} 零散` : al;
-    g.set(name, [...(g.get(name) || []), ph]);
+  ps.forEach(ph => {
+    const p = set.p ?? ph.p, s = tagsOf ? { ...set, ...(p ? { p } : {}), tags: tagsOf(ph) } : set, k = JSON.stringify(s);
+    g.set(k, { s, ids: [...(g.get(k)?.ids || []), ph.id] });
   });
-  return [...g].map(([name, ps]) => {
-    const who = [...new Set(ps.map(x => x.p).filter(Boolean))], cr = [...new Set(ps.map(x => x.credit).filter(Boolean))].sort();
-    return { name, p: who.length > 1 ? "sa" : who[0] || "", credit: cr.slice(0, 2).join(" / "), date: ps[0].date, photos: ps };
-  }).sort((a, b) => b.date.localeCompare(a.date));
+  for (const { s: { tags, ...rest }, ids } of g.values()) {
+    await adminApi({ action: "photos_save", ids, ...rest, ...(tags ? { album: tags.join(" ") } : {}) });
+    afterPhotos(ids, { set: { ...rest, ...(tags ? { tags } : {}) } });
+  }
 }
-// 改完后原来的合集可能没了(改名 / 移走最后一张),换到照片现在所在的合集
-function afterPhotos(ids, patch) {
-  $("#lb-close").click();
-  addPatch({ photos: ids, ...patch });
-  const cur = decodeURIComponent(location.hash.slice(1)).replace(/^album\//, "");
-  if (DATA.albums.some(a => a.name === cur)) return;
-  const to = DATA.albums.find(a => a.photos.some(x => ids.includes(x.id)));
-  history.replaceState(null, "", to ? albumHref(to) : "#album");
-}
-const cleanAlbum = set => set.album === undefined ? set : { ...set, album: set.album.replace(/^[#＃]+\s*/, "") };
 function editPhoto(id) {
-  const ph = allPhotos().find(x => x.id === id);
+  const ph = DATA.photos.find(x => x.id === id);
   if (!ph) return;
   const what = ph.video ? "视频" : "照片";
   formDlg({ head: `编辑${what}`, need: ["date"].concat(ph.p ? ["p"] : []),
     fields: [["title", "说明", "area", ph.title], ["p", "人物", "select", ph.p, photoOpts()], ["date", "日期", "date", ph.date],
-      ["credit", "来源", "text", ph.credit, "© European Union / @gabrielattal"], ["album", "合集（留空 = 零散）", "text", isLoose(ph.al) ? "" : ph.al]],
+      ["credit", "来源", "text", ph.credit, "© European Union / @gabrielattal"], ["tags", "标签（几个就用空格隔开）", "text", ph.tags.join(" "), "dump volta"]],
     hint: [`「移出网页」只是不在这里显示，档案馆图库里还在；「删除」连图库一起删，找不回来。`],
-    save: async set => { set = cleanAlbum(set); await adminApi({ action: "photos_save", ids: [id], ...set }); afterPhotos([id], { set }); },
+    save: ({ tags, ...set }) => savePhotos([ph], set, tags === undefined ? null : () => cleanTags(tags)),
     extra: [{ label: "移出网页", run: async () => { await adminApi({ action: "photos_save", ids: [id], hide: true }); afterPhotos([id], {}); } }],
     del: async () => { await adminApi({ action: "photos_delete", ids: [id] }); afterPhotos([id], {}); } });
 }
-function editAlbum(name) {
-  const a = DATA.albums.find(x => x.name === name);
-  if (!a) return;
-  const ids = a.photos.map(x => x.id), one = k => new Set(a.photos.map(x => x[k])).size === 1 ? a.photos[0][k] : null;
+function editPhotos() {      // 相册页当前筛选出来的这些
+  const ps = [...lbList], ids = ps.map(x => x.id), one = k => new Set(ps.map(x => x[k])).size === 1 ? ps[0][k] : null;
+  if (!ps.length) return;
   const p = one("p"), credit = one("credit");
-  formDlg({ head: `编辑合集（${count(a.photos)}）`, need: isLoose(name) ? [] : ["album"],
-    fields: [["album", "合集名", "text", isLoose(name) ? "" : name], ["p", "人物", "select", p ?? "-", p === null ? [["-", "（各张不同，不改）"], ...PEOPLE_OPT] : p ? PEOPLE_OPT : photoOpts()],
+  formDlg({ head: `批量编辑（${count(ps)}）`,
+    fields: [["p", "人物", "select", p ?? "-", p === null ? [["-", "（各张不同，不改）"], ...PEOPLE_OPT] : p ? PEOPLE_OPT : photoOpts()],
+      ["add", "加上标签", "text", "", "dump volta"], ["drop", "去掉标签", "text", "", albTag],
       ["credit", "来源", "text", credit, credit === null ? "各张不同，填了就全部换成这个" : ""]],
-    hint: ["会改到合集里的每一张。改成已有的合集名就会并到一起。单张点开大图再点 ✏️。"],
-    save: async set => { set = cleanAlbum(set); await adminApi({ action: "photos_save", ids, ...set }); afterPhotos(ids, { set }); },
-    extra: [{ label: "整个移出网页", run: async () => { await adminApi({ action: "photos_save", ids, hide: true }); afterPhotos(ids, {}); } }] });
+    hint: ["会改到现在筛选出来的每一张。标签改名：「加上」填新的，「去掉」填旧的。"],
+    save: ({ add, drop, ...set }) => {
+      const off = cleanTags(drop), on = cleanTags(add);
+      return savePhotos(ps, set, off.length || on.length ? ph => [...new Set([...ph.tags.filter(t => !off.includes(t)), ...on])] : null);
+    },
+    extra: [{ label: "全部移出网页", run: async () => { await adminApi({ action: "photos_save", ids, hide: true }); afterPhotos(ids, {}); } }] });
 }
 
 // ── 每日简报 ──

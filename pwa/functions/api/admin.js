@@ -205,7 +205,7 @@ async function photosSave(env, b) {
   if (b.p !== undefined) c.person = asPerson(b.p);
   if (b.title !== undefined) c.title = line(b.title, 200);
   if (b.credit !== undefined) c.credit = line(b.credit, 200) || null;
-  if (b.album !== undefined) c.album = line(b.album, 60).replace(/^[#＃]+\s*/, "") || null;
+  if (b.album !== undefined) c.album = line(b.album, 300) || null;      // 多个标签用空格隔开
   if (!Object.keys(c).length) throw new Bad("没有改动");
   const rows = await db(env, "PATCH", "images", { id }, c);
   if (!rows.length) throw new Bad("照片已经不在了，等网页更新后再看");
