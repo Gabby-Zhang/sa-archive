@@ -147,9 +147,9 @@ def schedule():
             raw.append({**e, "person": SS})
     except Exception as e:
         print(f"⚠️ ICS 读取失败:{e}")
-    for row in sb.get_all("schedule", {"select": "person,event_date,title,location,description,source_url",
+    for row in sb.get_all("schedule", {"select": "id,person,event_date,title,location,description,source_url",
                                        "event_date": f"gte.{lo}"}):
-        raw.append({"person": row.get("person"), "date": str(row.get("event_date") or "")[:10],
+        raw.append({"id": row.get("id"), "person": row.get("person"), "date": str(row.get("event_date") or "")[:10],
                     "title": row.get("title"), "location": row.get("location"),
                     "description": row.get("description"), "source_url": row.get("source_url")})
 
@@ -180,7 +180,9 @@ def schedule():
         url = e.get("source_url") or ""
         out.append({"date": d, "p": p, "title": title_zh, "orig": title if title_zh != title else "",
                     "loc": zh(e.get("location") or ""), "src": source_label(desc),
-                    "url": url if url.startswith("http") else ""})
+                    "url": url if url.startswith("http") else "",
+                    # 网页管理员编辑时用来定位原条目:schedule 表的行给 id,官方日历的给 [原日期, 原标题]
+                    **({"id": e["id"]} if e.get("id") else {"o": list(e.get("_orig") or (d, e["title"]))})})
     return out
 
 

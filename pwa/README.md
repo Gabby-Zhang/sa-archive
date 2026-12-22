@@ -29,6 +29,13 @@
 - iPhone 要 iOS 16.4 以上，且必须从主屏幕图标打开；安卓靠谷歌推送服务，国内手机多半收不到。
 - `push_config` 里是签名私钥：别加进备份，也别删；删了所有访客都要重新开启。
 
+## 管理员登录
+
+「我的」页最下面「管理员登录」，只有一个密码，和 Streamlit 后台的账号无关。登录后可以改 / 删行程、删改或撤下每日简报；改动自己马上看到，访客等下次部署(约 30 分钟)。接口 `functions/api/admin.js`，前端 `site/admin.js`。
+
+- 设密码 / 换密码：GitHub 仓库 Settings → Secrets and variables → Actions，`PWA_ADMIN_PASSWORD`(至少 12 位)，再手动跑一次「PWA build & deploy」。换了密码，旧的登录全部失效。
+- 登录保持 30 天；15 分钟内输错 15 次会锁 15 分钟。操作和输错都记进 `audit_log`(操作人「手机网页」)。
+
 ## 第一次部署(Cloudflare，免费)
 
 1. 登录 Cloudflare 后台。右上角头像 → My Profile → **API Tokens** → Create Token → 选模板「**Edit Cloudflare Workers**」，或者自定义一个只给 **Account · Cloudflare Pages · Edit** 权限的 token。

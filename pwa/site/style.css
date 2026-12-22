@@ -181,3 +181,27 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .mt { border-left: 4px solid var(--line); padding: 11px 14px; font-size: 13px; line-height: 1.6; } .mt.p { border-left-color: #e8559b; }
 .mt-d, .mt-t { font-size: 12px; color: var(--ink3); }
 .mt-r { font-size: 15px; font-weight: 600; } .mt-r b, .mt-c { color: #C22F76; }
+
+/* 管理员 */
+.item-wrap { display: flex; align-items: center; }
+.item-wrap .item { flex: 1; min-width: 0; }
+.edit { min-width: 44px; min-height: 44px; border: 0; background: none; font-size: 15px; color: var(--sa); }
+.dg-day .edit { float: right; margin: -12px -8px 0 0; font-size: 13px; }
+.admin summary { min-height: 28px; cursor: pointer; }
+.admin form { margin-top: 8px; }
+.admin input[type=password], #admin-dlg input, #admin-dlg textarea { width: 100%; min-height: 44px; padding: 10px 12px;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); font: inherit; font-size: 16px; }
+#admin-dlg { width: min(520px, calc(100vw - 24px)); max-height: 88vh; padding: 18px; border: 0; border-radius: 16px;
+  background: var(--ground); color: var(--ink); font-size: 14px; line-height: 1.7; }
+#admin-dlg::backdrop { background: rgba(0, 0, 0, .5); }
+#admin-dlg h3 { margin: 0 0 8px; }
+#admin-dlg label { display: block; margin-top: 10px; color: var(--ink2); }
+#admin-dlg .hint, #admin-dlg .msg { margin: 6px 0 0; font-size: 13px; color: var(--ink2); }
+#admin-dlg .btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+#admin-dlg .btns button { min-height: 44px; padding: 0 16px; border-radius: 22px; border: 1px solid var(--sa); background: var(--sa); color: var(--card); }
+#admin-dlg .btns .ghost { background: none; color: var(--sa); }
+#admin-dlg button:disabled { opacity: .5; }
+#admin-dlg .lines[hidden] { display: none; }
+#admin-dlg .lines button { display: block; width: 100%; min-height: 40px; padding: 6px 10px; margin-top: 4px; text-align: left;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
+#admin-dlg .lines [aria-pressed=true] { text-decoration: line-through; opacity: .5; }
