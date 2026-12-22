@@ -1,6 +1,6 @@
 import streamlit as st
 from supabase import create_client, Client
-from utils import news_deleted, schedule_overrides
+from utils import news_deleted, news_overrides, schedule_overrides
 
 @st.cache_resource
 def get_supabase() -> Client:
@@ -167,6 +167,12 @@ def upsert_news(items: list):
     unique_items = [i for i in seen.values() if not news_deleted.blocked(i, deleted)]
     if not unique_items:
         return None
+    try:      # 手机网页上改过人物的,别覆盖回去
+        rows = (db.table("profile_items").select("key,value").eq("person", news_overrides.PERSON)
+                .eq("section", news_overrides.SECTION).limit(5000).execute().data)
+        unique_items = news_overrides.keep_person(unique_items, news_overrides.parse(rows))
+    except Exception:
+        pass
     return db.table("news").upsert(unique_items, on_conflict="id").execute()
 
 def _news_deleted():

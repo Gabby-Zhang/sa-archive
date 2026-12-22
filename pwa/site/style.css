@@ -206,9 +206,15 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .edit { min-width: 44px; min-height: 44px; border: 0; background: none; font-size: 15px; color: var(--sa); }
 .nw .edit { align-self: center; margin-right: -10px; }
 .dg-day .edit { float: right; margin: -12px -8px 0 0; font-size: 13px; }
+.add { align-self: flex-start; min-height: 44px; border-radius: 22px; padding: 0 18px; }
+.poster-wrap { position: relative; }
+.poster-wrap .edit { position: absolute; z-index: 2; top: 8px; left: 8px; border-radius: 22px; background: rgba(0, 0, 0, .45); }
+.tl-top .edit { margin: -14px 0 -14px auto; }
+.view > .edit { align-self: flex-start; margin: -14px 0 -14px -10px; padding: 0 10px; font-size: 13px; }
+.lb-edit { position: absolute; z-index: 1; top: calc(8px + env(safe-area-inset-top)); left: 8px; width: 48px; height: 48px; border: 0; background: none; font-size: 20px; }
 .admin summary { min-height: 28px; cursor: pointer; }
 .admin form { margin-top: 8px; }
-.admin input[type=password], #admin-dlg input, #admin-dlg textarea { width: 100%; min-height: 44px; padding: 10px 12px;
+.admin input[type=password], #admin-dlg input, #admin-dlg select, #admin-dlg textarea { width: 100%; min-height: 44px; padding: 10px 12px;
   border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); font: inherit; font-size: 16px; }
 #admin-dlg { width: min(520px, calc(100vw - 24px)); max-height: 88vh; padding: 18px; border: 0; border-radius: 16px;
   background: var(--ground); color: var(--ink); font-size: 14px; line-height: 1.7; }

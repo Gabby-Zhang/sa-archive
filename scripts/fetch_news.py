@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from supabase import create_client
 from utils.news_fetcher import collect_news, ntfy_sa
-from utils import news_deleted
+from utils import news_deleted, news_overrides
 
 SUPABASE_URL = os.environ["SUPABASE_URL"]
 # 优先 service key（RLS 收紧后 anon 不可写）；缺失时回退 anon key
@@ -49,6 +49,9 @@ if results:
     deleted = news_deleted.parse(db.table("profile_items").select("key,value").eq("person", news_deleted.PERSON)
                                  .eq("section", news_deleted.SECTION).limit(5000).execute().data)
     unique = [i for i in seen.values() if not news_deleted.blocked(i, deleted)]
+    unique = news_overrides.keep_person(unique, news_overrides.parse(   # 手机网页上改过人物的,别覆盖回去
+        db.table("profile_items").select("key,value").eq("person", news_overrides.PERSON)
+        .eq("section", news_overrides.SECTION).limit(5000).execute().data))
     notify_new_sa(unique)   # 必须在 upsert 之前比对，否则全都"已存在"
     if unique:
         db.table("news").upsert(unique, on_conflict="id").execute()
