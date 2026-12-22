@@ -156,3 +156,28 @@ button { font: inherit; color: inherit; cursor: pointer; }
   word-break: break-word; text-decoration: none; }
 .digest .dg-day { font-size: 12px; color: var(--sa); letter-spacing: 1px; margin-bottom: 4px; white-space: normal; }
 .digest.clamp { display: -webkit-box; -webkit-line-clamp: 12; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* 塞若内行程汇总(missions.js) */
+.mis-entry { display: flex; align-items: center; gap: 12px; padding: 14px 16px; text-decoration: none; }
+.mis-entry .ic { font-size: 24px; }
+.mis-entry b { font-size: 15px; } .mis-entry small { display: block; font-size: 12px; color: var(--ink2); margin-top: 2px; }
+.mis-entry .go { margin-left: auto; color: var(--sa); font-size: 20px; }
+.ms { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 8px; padding: 14px 10px; text-align: center; }
+.ms b { display: block; line-height: 28px; font-family: var(--serif); font-size: 20px; } .ms span { font-size: 11px; color: var(--ink2); }
+.mis-map { display: block; width: 100%; height: auto; background: #d6eaf8; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.mis-map .lb { fill: #6b5b45; stroke: #f6f1e7; paint-order: stroke; text-anchor: middle; dominant-baseline: middle; }
+.mis-map .ring { fill: none; stroke: var(--ink); }
+.mc { padding: 12px 10px; display: grid; gap: 2px; }
+.mc-row { display: grid; grid-template-columns: 30px repeat(31, minmax(0, 1fr)); gap: 1.5px; align-items: center; }
+.mc-row span { font-size: 10px; color: var(--ink3); white-space: nowrap; }
+.mc-nums span { display: flex; justify-content: center; font-size: 9px; width: 0; margin: 0 auto; }
+.mc-row i { aspect-ratio: 1; cursor: pointer; }
+.mc i { border-radius: 2px; background: #ECE8DF; } .mc i.we { background: #D6D0C3; }
+.mc i.away { background: #dbe4f5; box-shadow: inset 0 0 0 1.5px #4f7bd9; } .mc i.ptrip { background: #f7bfda; } .mc i.paris { background: #e8559b; }
+.mc i.sel { outline: 2px solid var(--ink); }
+.mc-leg { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 11px; color: var(--ink2); margin-bottom: 6px; }
+.mc-leg i { display: inline-block; width: 10px; height: 10px; margin-right: 4px; vertical-align: -1px; }
+.mc-tip { margin: 8px 0 0; font-size: 13px; color: var(--ink2); }
+.mt { border-left: 4px solid var(--line); padding: 11px 14px; font-size: 13px; line-height: 1.6; } .mt.p { border-left-color: #e8559b; }
+.mt-d, .mt-t { font-size: 12px; color: var(--ink3); }
+.mt-r { font-size: 15px; font-weight: 600; } .mt-r b, .mt-c { color: #C22F76; }

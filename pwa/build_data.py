@@ -10,6 +10,8 @@
   - 首页海报:管理员置顶的同框事件(profile_items featured_moment),没置顶取最新 S&A 事件
   - 每日简报:daily_digest 最近 14 天,有修改版用修改版;只上 status=published(默认自动发布,管理员撤下的不上)
 
+  - 塞若内行程汇总:data/sejourne_missions.json → 单独的 site/missions.json
+
 环境变量:SUPABASE_URL、SUPABASE_SERVICE_KEY。
 翻译缓存:pwa/.cache/translations.json(workflow 用 actions/cache 在 run 之间保留)。
 """
@@ -26,8 +28,8 @@ ROOT = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT.parent / "telegram-bot"))
 import sb          # noqa: E402
 sys.path.insert(0, str(ROOT.parent))
-from utils import schedule_overrides  # noqa: E402
 import visitor_push  # noqa: E402
+from utils import missions as mis, schedule_overrides  # noqa: E402
 
 OUT = ROOT / "site" / "data.json"
 CACHE = ROOT / ".cache" / "translations.json"
@@ -254,6 +256,21 @@ def digests():
             for r in rows if (r.get("final") or r.get("draft"))]
 
 
+# ── 塞若内行程汇总(出差报销表)──────────────────────────────
+def missions():
+    """二级页 #missions 用,单独一个文件,点进去才加载。源数据进 git,更新流程见 skill sejourne-missions。"""
+    source, trips = mis.load_missions()
+    used = {mis.BASE} | {s for t in trips for s in t["stops"]}
+    return {"source": source, "base": mis.BASE,
+            "cities": {c: mis.CITIES[c] for c in sorted(used)},
+            "country": {c: mis.CITY_COUNTRY[c] for c in sorted(used)},
+            "labels": mis.COUNTRY_LABELS,
+            "trips": [{"f": t["f"], "t": t["t"], "stops": t["stops"], "km": t["km"], "hotel": t["hotel"],
+                       "taxi": t["taxi"], "role": mis.ROLE_LABEL.get(t["role"], ""), "only": t["role"] == "only",
+                       "paris": t.get("paris") or "", "other": t.get("other") or "", "calp": t.get("calp") or [],
+                       "note": t.get("note") or ""} for t in trips]}
+
+
 def main():
     global _cache
     if CACHE.exists():
@@ -264,6 +281,7 @@ def main():
             "digests": digests(), "push_key": visitor_push.public_key()}
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), "utf-8")
+    (OUT.parent / "missions.json").write_text(json.dumps(missions(), ensure_ascii=False, separators=(",", ":")), "utf-8")
     CACHE.parent.mkdir(parents=True, exist_ok=True)
     CACHE.write_text(json.dumps(_cache, ensure_ascii=False), "utf-8")
     print(f"✅ data.json:行程 {len(data['schedule'])}、合集 {len(data['albums'])}"

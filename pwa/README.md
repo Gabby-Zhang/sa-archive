@@ -13,6 +13,7 @@
   - 标题机翻成中文，原文小字附在下面。
   - 推测条目(`[AN_AUTO]` 等)不放。
   - 同人同日、写法不同的同一件事只留一条。
+- **塞若内行程汇总**：「行程」页顶部的卡片点进去(二级页 `#missions`，不占底部 tab)。Streamlit 那页的手机版：地图(点城市可筛选)、每一天在哪、全部行程。代码在 `site/missions.js`；数据由 `build_data.py` 从 `data/sejourne_missions.json` 导成 `missions.json`(不进 git)；底图 `map.json` 由 `build_map.py` 生成(进 git)。
 - **大事记**：只收 `person` 为 `S&A` 或 `两人` 的条目。
 - **相册**：`images` 里 `miniapp=true` 的照片(照片机器人收的，或图库页点了「📱 放进网页相册」的)，按 `album`(`#标签`)分合集。`私下照片` 永远不放。
 - **我的**：那年今日、添加到主屏幕的说明、免责声明。

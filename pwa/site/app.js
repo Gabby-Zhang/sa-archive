@@ -3,7 +3,7 @@
 
 const WHO = { ss: "塞若内", ga: "阿塔尔", sa: "两人" };
 const WD = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
-const TITLES = { home: "S&A 档案馆", sched: "行程", events: "大事记", album: "相册", me: "我的", digest: "每日简报" };
+const TITLES = { home: "S&A 档案馆", sched: "行程", events: "大事记", album: "相册", me: "我的", digest: "每日简报", missions: "塞若内行程汇总" };
 const $ = s => document.querySelector(s);
 let DATA = null, schedWho = "all", lbList = [], lbIdx = 0;
 
@@ -96,6 +96,7 @@ function sched() {
       <div class="box">${es.map(e => itemHTML(e, false)).join("")}</div>`).join("");
   };
   return `<div class="filters">${fl.map(([k, l]) => `<button data-who="${k}" class="${schedWho === k ? "on" : ""}">${l}</button>`).join("")}</div>
+    ${schedWho === "ga" ? "" : `<a class="box mis-entry" href="#missions"><span class="ic">✈️</span><span><b>塞若内行程汇总</b><small>出差地图 · 每一天在哪 · 回了几次巴黎</small></span><span class="go">›</span></a>`}
     <section class="sec"><div class="sec-head"><h2>接下来</h2></div>${up.length ? byDay(up) : `<p class="empty">暂无</p>`}</section>
     <section class="sec"><div class="sec-head"><h2>最近 30 天</h2></div>${past.length ? byDay(past) : `<p class="empty">暂无</p>`}</section>`;
 }
@@ -248,11 +249,11 @@ function render() {
   const h = decodeURIComponent(location.hash.slice(1) || "home");
   const [tab, sub] = h.startsWith("album/") ? ["album", h.slice(6)] : [h, null];
   const view = $("#view");
-  document.querySelectorAll(".tabs a").forEach(a => a.classList.toggle("on", a.dataset.tab === tab));
-  $("#back").hidden = !sub && tab !== "digest";
+  document.querySelectorAll(".tabs a").forEach(a => a.classList.toggle("on", a.dataset.tab === (tab === "missions" ? "sched" : tab)));   // 行程汇总算「行程」的二级页
+  $("#back").hidden = !sub && tab !== "digest" && tab !== "missions";
   $("#title").textContent = sub ? "#" + sub : (TITLES[tab] || TITLES.home);
   if (!DATA) return;
-  const fn = { home, sched, events, album: () => sub ? album(sub) : albums(), me, digest }[tab] || home;
+  const fn = { home, sched, events, album: () => sub ? album(sub) : albums(), me, digest, missions }[tab] || home;
   view.innerHTML = fn();
   window.scrollTo(0, 0);
 }
