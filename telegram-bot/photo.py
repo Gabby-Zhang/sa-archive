@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 照片机器人(第二个 Telegram 机器人,只收照片):把扒到的照片发过去 → 存进图库 `images`,
-并标记 `miniapp = true`,将来由同步任务推到微信小程序。和行程截图机器人(run_ci.sh)分开,
+并标记 `miniapp = true`,手机网页(PWA)相册每 30 分钟同步一次。和行程截图机器人(run_ci.sh)分开,
 不经 claude:说明文字按固定规则解析,几秒钟就好。
 
 workflow telegram_photo.yml(repository_dispatch type telegram_photo)调用:
@@ -18,7 +18,7 @@ workflow telegram_photo.yml(repository_dispatch type telegram_photo)调用:
       剩下的文字当图片说明
     一组图只有一张带说明时,整组都按这条说明存。
   · 认不出人物 → 先存为「待定」,机器人会提醒;**回复那张照片**补一句(如「老塔 ins」)就改好,整组一起改。
-  · 每日简报审核:回复小程序机器人发来的草稿,「发布」/ 修改后的全文 / 「不发」(草稿由 digest.py 发出)。
+  · 每日简报审核:回复照片机器人发来的简报,「发布」/ 修改后的全文 / 「不发」(草稿由 digest.py 发出)。
   · 回复某张照片发「撤回」→ 删掉这张;「撤回 整组」→ 删掉整组;不回复直接发「撤回」→ 删最近一张。
   · 成功的照片会被点一个 👌;失败一定会回「⚠️」+ 日志链接。
 
@@ -42,7 +42,7 @@ import tg  # noqa: E402
 PENDING = "待定"
 UNDO_WORDS = {"撤回", "撤销", "删除", "/undo", "undo"}
 WHO = "Telegram 照片机器人"
-HELP = ("发照片给我就会存进图库并同步到小程序。\n"
+HELP = ("发照片给我就会存进图库并放进网页相册。\n"
         "说明里写人物(老塔 / 塞若内 / 两人)、来源(@账号、欧委会、欧洲议会)、日期(12.03)、合集(#2026-11dump),都可以省略。\n"
         "回复某张照片补一句说明可以修改;回复照片发「撤回」删掉,「撤回 整组」删整组。")
 
@@ -248,7 +248,7 @@ def handle_photo(msg):
         "album": meta.get("album"),
     }
     saved = sb.insert("images", row)[0]
-    sb.audit("insert", "images", saved.get("id"), f"小程序图库 · {_describe(saved)}", who=WHO)
+    sb.audit("insert", "images", saved.get("id"), f"网页相册 · {_describe(saved)}", who=WHO)
 
     # 带说明的那张存完后,把同组已经先存好(等超时、没借到说明)的照片补上
     if caption and group and meta:
@@ -260,7 +260,7 @@ def handle_photo(msg):
     react(msg)
     if caption or not group:  # 一组图只在带说明那张下面回一次,不刷屏
         n = len(_rows({"tg_group": f"eq.{group}"})) if group else 1
-        head = f"✅ 已存进小程序图库{'(这组按这条说明存)' if group else ''}:{_describe(saved)}"
+        head = f"✅ 已存进图库(网页相册){'(这组按这条说明存)' if group else ''}:{_describe(saved)}"
         if saved["person"] == PENDING:
             head += "\n❓ 没认出是谁:回复这张照片说「老塔」「塞若内」或「两人」就能改。"
         print(head, f"(组内已存 {n} 张)" if group else "")

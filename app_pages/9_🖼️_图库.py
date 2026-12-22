@@ -248,7 +248,7 @@ def get_images(person=None, tag=None):
         st.error(f"加载失败：{e}")
         return []
 
-# 小程序相关的列(miniapp / credit)要先跑 scripts/sql/2026-12_images_miniapp.sql;没跑时去掉这两列照常写入
+# 网页相册相关的列(miniapp / credit)要先跑 scripts/sql/2026-12_images_miniapp.sql;没跑时去掉这两列照常写入
 _MINIAPP_COLS = ("miniapp", "credit")
 
 def add_image(data: dict):
@@ -257,14 +257,14 @@ def add_image(data: dict):
     except Exception:
         data = {k: v for k, v in data.items() if k not in _MINIAPP_COLS}
         res = get_supabase_admin().table("images").insert(data).execute()
-        st.warning("小程序字段还没建(需在 Supabase 运行 scripts/sql/2026-12_images_miniapp.sql),图片已照常添加。")
+        st.warning("网页相册字段还没建(需在 Supabase 运行 scripts/sql/2026-12_images_miniapp.sql),图片已照常添加。")
     new_id = (res.data[0].get("id") if res.data else None)
     log_audit("insert", "images", new_id, data.get("caption") or data.get("title"))
     return res
 
 def set_miniapp(img_id: int, on: bool):
     get_supabase_admin().table("images").update({"miniapp": on}).eq("id", img_id).execute()
-    log_audit("update", "images", img_id, "同步到小程序" if on else "移出小程序")
+    log_audit("update", "images", img_id, "放进网页相册" if on else "移出网页相册")
 
 def delete_image(img_id: int):
     res = get_supabase_admin().table("images").delete().eq("id", img_id).execute()
@@ -321,22 +321,22 @@ if images:
                 f'<div style="color:#666;font-size:0.75rem">{img.get("date","")} · {img.get("tag","")}'
                 f'{" · 来源 " + img["credit"] if img.get("credit") else ""}'
                 f'{" · 合集 #" + img["album"] if img.get("album") else ""}'
-                f'{" · 📱 小程序" if img.get("miniapp") else ""}</div>'
+                f'{" · 📱 网页相册" if img.get("miniapp") else ""}</div>'
                 f'</div>',
                 unsafe_allow_html=True)
 
             if st.session_state.get("is_admin"):
                 _b1, _b2 = st.columns(2)
                 _on = bool(img.get("miniapp"))
-                # 「私下照片」永远不进小程序(小程序公开、转发出去收不回)
+                # 「私下照片」永远不进网页相册(网页公开、转发出去收不回)
                 if img.get("tag") != "私下照片" and _b1.button(
-                        "📱 移出小程序" if _on else "📱 同步到小程序",
+                        "📱 移出网页相册" if _on else "📱 放进网页相册",
                         key=f"mini_img_{img.get('id')}", use_container_width=True):
                     try:
                         set_miniapp(img.get("id"), not _on)
                         st.rerun()
                     except Exception:
-                        st.error("小程序字段还没建:先在 Supabase 运行 scripts/sql/2026-12_images_miniapp.sql")
+                        st.error("网页相册字段还没建:先在 Supabase 运行 scripts/sql/2026-12_images_miniapp.sql")
                 if _b2.button("🗑️ 删除", key=f"del_img_{img.get('id')}", use_container_width=True):
                     delete_image(img.get("id"))
                     st.rerun()
@@ -363,7 +363,7 @@ if st.session_state.get("is_admin"):
                 img_date = st.date_input("日期")
                 img_note = st.text_input("备注（可选）")
                 img_credit = st.text_input("来源署名（可选）", placeholder="© European Union / @gabrielattal")
-            img_miniapp = st.checkbox("📱 同步到小程序（「私下照片」不会同步）")
+            img_miniapp = st.checkbox("📱 放进网页相册（「私下照片」不会放）")
 
             # 预览
             if img_url:
