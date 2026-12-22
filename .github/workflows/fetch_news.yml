@@ -9,6 +9,9 @@ on:
 jobs:
   fetch:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write        # 抓完要触发 pwa_deploy.yml
     env:
       FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
     steps:
@@ -41,3 +44,25 @@ jobs:
           curl -s -H "Title: sa-archive 新闻抓取失败" -H "Tags: warning" \
                -d "定时抓取 workflow 失败（新闻或 AN 日程），请检查 GitHub Actions 日志" \
                https://ntfy.sh/ss-calendar-update
+
+      # telegram_push 用 GITHUB_TOKEN 触发本任务时,GitHub 不再连带触发 workflow_run(2026-12-22 实测),
+      # 所以抓完部署网页、失败发 Telegram 这两件事要自己做;GH 定时跑的仍由 pwa_deploy / telegram_alerts 接手
+      - name: 抓完更新手机网页
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api -X POST "repos/${{ github.repository }}/actions/workflows/pwa_deploy.yml/dispatches" -f ref=main \
+            || echo "::warning::触发网页部署失败,等下一轮半小时部署"
+
+      - name: 失败时推送 Telegram
+        if: failure() && github.actor == 'github-actions[bot]'
+        env:
+          TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CHAT:  ${{ secrets.TELEGRAM_CHAT_ID }}
+          TEXT:  "⚠️ sa-archive · ${{ github.workflow }} 失败 ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+        run: |
+          for c in ${CHAT//,/ }; do
+            curl -sf -o /dev/null --max-time 30 "https://api.telegram.org/bot$TOKEN/sendMessage" \
+              --data-urlencode "chat_id=$c" --data-urlencode "text=$TEXT"
+          done
