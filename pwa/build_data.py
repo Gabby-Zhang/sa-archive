@@ -6,7 +6,8 @@
   - 行程:过去 30 天 ~ 未来 60 天的真实行程(跳过 [AN_AUTO]/[EU_AUTO]/[EP_MAYBE]/[COUNCIL_AUTO] 推测条目);
     标题机翻成中文、国名换国旗(网页不受小程序审核约束,涉华条目照常上)
   - 相册:images 表 miniapp=true、且不是「私下照片」的,按 album(#标签)分合集
-  - 大事记:只收两人(person = S&A / 两人)的条目,连同「相关内容」链接(event_links,不含上传的 PDF 附件)
+  - 大事记:两人(person = S&A / 两人)的进 moments;塞若内 / 阿塔尔单人的进 solo(大事记页切换着看,首页、月历、访客提醒都不用),
+    单人的不含自动同步的「日常行程」。都连同「相关内容」链接(event_links,不含上传的 PDF 附件)
   - 首页海报:管理员置顶的同框事件(profile_items featured_moment),没置顶取最新 S&A 事件
   - 每日简报:daily_digest 最近 14 天,有修改版用修改版;只上 status=published(默认自动发布,管理员撤下的不上)
 
@@ -256,19 +257,23 @@ def event_links():
 
 
 def moments():
+    """返回 (两人的, 单人的)。"""
     links = event_links()
-    rows = sb.get_all("events", {"select": "id,date,person,title,note,tag,image_url,source_url",
-                                 "person": "in.(\"S&A\",\"两人\")", "order": "date.desc"})
-    out = []
+    rows = sb.get_all("events", {"select": "id,date,person,title,note,tag,image_url,source_url,source",
+                                 "person": f'in.("S&A","两人","{SS}","{GA}")', "order": "date.desc,id.desc"})
+    sa, solo = [], []
     for r in rows:
         if not r.get("date") or not r.get("title"):
             continue
-        out.append({"id": r["id"], "date": str(r["date"])[:10], "title": r["title"],
-                    "note": (r.get("note") or ""),
-                    "tag": (r.get("tag") or "").split(" · ")[0].strip(),
-                    "img": img_url(r.get("image_url")), "url": r.get("source_url") or "",
-                    **({"links": links[str(r["id"])]} if str(r["id"]) in links else {})})
-    return out
+        p, tag = who(r["person"]), (r.get("tag") or "").split(" · ")[0].strip()
+        if p != "sa" and tag == "🗓️ 日常行程" and r.get("source") == "行程同步":
+            continue   # 每天自动同步的单人行程,「行程」页已经有了;管理员改成别的类型就会显示
+        (sa if p == "sa" else solo).append({
+            "id": r["id"], "p": p, "date": str(r["date"])[:10], "title": r["title"],
+            "note": (r.get("note") or ""), "tag": tag,
+            "img": img_url(r.get("image_url")), "url": r.get("source_url") or "",
+            **({"links": links[str(r["id"])]} if str(r["id"]) in links else {})})
+    return sa, solo
 
 
 def featured(ms):
@@ -418,14 +423,14 @@ def main():
     _cache.update(json.loads(MANUAL.read_text("utf-8")))
     # 记开始读库的时间:手机网页靠它判断管理员刚改的内容有没有包含进来,生成途中改的不能算已包含
     started = datetime.now(timezone.utc).isoformat(timespec="minutes")
-    ms = moments()
+    ms, solo = moments()
     top, pinned = featured(ms)
     # 翻译接口会限流,一失败本次就不再翻:先翻近期行程和新闻,14 天前的旧行程最后慢慢补(翻过的有缓存)
     sched, recent = schedule(), (date.today() - timedelta(days=14)).isoformat()
     translate_schedule([e for e in sched if e["date"] >= recent])
     fresh_news = news()
     translate_schedule([e for e in sched if e["date"] < recent])
-    data = {"generated_at": started, "featured": top, "pinned": pinned, "schedule": sched, "albums": albums(), "moments": ms,
+    data = {"generated_at": started, "featured": top, "pinned": pinned, "schedule": sched, "albums": albums(), "moments": ms, "solo": solo,
             "digests": digests(), "news": fresh_news, "push_key": visitor_push.public_key(),
             "app_ver": app_version()}
     OUT.parent.mkdir(parents=True, exist_ok=True)
@@ -434,7 +439,7 @@ def main():
     CACHE.parent.mkdir(parents=True, exist_ok=True)
     CACHE.write_text(json.dumps(_cache, ensure_ascii=False), "utf-8")
     print(f"✅ data.json:行程 {len(data['schedule'])}、合集 {len(data['albums'])}"
-          f"(照片 {sum(len(a['photos']) for a in data['albums'])})、两人大事记 {len(ms)}、简报 {len(data['digests'])}、新闻 {len(data['news'])}")
+          f"(照片 {sum(len(a['photos']) for a in data['albums'])})、两人大事记 {len(ms)}、单人大事记 {len(solo)}、简报 {len(data['digests'])}、新闻 {len(data['news'])}")
 
 
 if __name__ == "__main__":

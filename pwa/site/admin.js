@@ -30,6 +30,7 @@ const refOf = e => e.id != null ? "id:" + e.id : e.o ? "o:" + e.o.join("|") : ""
 function adminApply(d) {
   const ps = (store("patches") || []).filter(p => !(Date.parse(d.generated_at) >= p.at));   // 数据比修改新 = 已经包含了
   store("patches", ps.length ? ps : null);
+  d.solo = d.solo || [];
   for (const p of ps) {
     if (p.news) {
       if (!p.set) d.news = (d.news || []).filter(n => n.ids[0] !== p.news);
@@ -45,8 +46,10 @@ function adminApply(d) {
       continue;
     }
     if (p.moment != null) {      // 盖在原条目上:「相关内容」链接等这里改不到的字段要留着
-      const old = d.moments.find(m => m.id === p.moment);
-      d.moments = d.moments.filter(m => m.id !== p.moment).concat(p.row ? [{ ...old, ...p.row }] : []);
+      const old = [...d.moments, ...d.solo].find(m => m.id === p.moment), other = m => m.id !== p.moment;
+      d.moments = d.moments.filter(other);
+      d.solo = d.solo.filter(other);
+      if (p.row) (["ss", "ga"].includes(p.row.p) ? d.solo : d.moments).push({ ...old, ...p.row });
       continue;
     }
     if (p.pin !== undefined) { d.pinned = p.pin !== null; if (d.pinned) d.featured = { id: p.pin }; continue; }
@@ -65,7 +68,7 @@ function adminApply(d) {
   }
   if (ps.length) {
     d.schedule.sort((a, b) => a.date.localeCompare(b.date));
-    d.moments.sort((a, b) => b.date.localeCompare(a.date));
+    [d.moments, d.solo].forEach(l => l.sort((a, b) => b.date.localeCompare(a.date)));
     (d.news || []).sort((a, b) => b.at.localeCompare(a.at));
     const top = d.pinned && d.moments.find(m => m.id === d.featured?.id);
     d.pinned = !!top;
@@ -199,8 +202,10 @@ const firstImg = raw => {     // = build_data.img_url
   const u = (raw || "").split(/[\n,]/)[0].trim(), m = u.match(/\/file\/d\/([^/]+)/) || (u.includes("drive.google.com") && u.match(/id=([^&]+)/));
   return m ? "https://lh3.googleusercontent.com/d/" + m[1] : u;
 };
-const toMoment = r => ({ id: r.id, date: String(r.date).slice(0, 10), title: r.title, note: r.note || "",
+const toMoment = r => ({ id: r.id, p: WHO_DB[r.person], date: String(r.date).slice(0, 10), title: r.title, note: r.note || "",
   tag: (r.tag || "").split(" · ")[0].trim(), img: firstImg(r.image_url), url: r.source_url || "" });
+// 网页上放不放:= build_data.moments(单人的自动同步日常行程不放)
+const eventShown = r => WHO_DB[r.person] === "sa" || (WHO_DB[r.person] && !((r.tag || "").startsWith("🗓️ 日常行程") && r.source === "行程同步"));
 const eventForm = r => [["date", "日期", "date", String(r.date).slice(0, 10)], ["title", "标题", "area", r.title],
   ["tag", "类型", "select", r.tag || "", [["", "（不选）"], ...[...new Set([...EVENT_TAGS, r.tag].filter(Boolean))].map(t => [t, t])]],
   ["note", "备注", "area", r.note], ["url", "链接", "url", r.source_url], ["img", "图片链接（一行一个，网页显示第一张）", "area", r.image_url]];
@@ -215,16 +220,16 @@ async function editEvent(id) {
   const isTop = DATA.pinned && DATA.featured?.id === id;
   formDlg({ head: "编辑大事记", need: ["date", "title"],
     fields: [...eventForm(r), ["p", "人物", "select", WHO_DB[r.person] || "", PEOPLE_OPT]],
-    hint: ["手机网页只收两人的：人物改成一个人，这里就不显示了，档案馆里还在。"],
-    save: async set => { const { row } = await adminApi({ action: "event_save", id, ...set }); addPatch(WHO_DB[row.person] === "sa" ? { moment: id, row: toMoment(row) } : { moment: id }); },
-    extra: [isTop ? { label: "取消首页置顶", run: () => pin(null) } : { label: "放到首页海报", run: () => pin(id) }],
+    hint: ["人物改成一个人，会移到大事记里那个人的分类，首页和月历不再显示。"],
+    save: async set => { const { row } = await adminApi({ action: "event_save", id, ...set }); addPatch(eventShown(row) ? { moment: id, row: toMoment(row) } : { moment: id }); },
+    extra: WHO_DB[r.person] !== "sa" ? [] : [isTop ? { label: "取消首页置顶", run: () => pin(null) } : { label: "放到首页海报", run: () => pin(id) }],
     del: async () => { await adminApi({ action: "event_delete", id }); addPatch({ moment: id }); } });
 }
 function addEvent() {
   formDlg({ head: "添加大事记", isNew: true, need: ["date", "title"],
-    fields: eventForm({ date: iso(today()), title: "", tag: "📅 大事记", note: "", source_url: "", image_url: "" }),
-    hint: ["会记成两人的大事记，档案馆里也有。"],
-    save: async s => { const { row } = await adminApi({ action: "event_add", ...s }); addPatch({ moment: row.id, row: toMoment(row) }); } });
+    fields: [["p", "人物", "select", evWho, PEOPLE_OPT], ...eventForm({ date: iso(today()), title: "", tag: "📅 大事记", note: "", source_url: "", image_url: "" })],
+    hint: ["档案馆里也有。只有两人的会上首页和月历。"],
+    save: async s => { const { row } = await adminApi({ action: "event_add", ...s }); addPatch({ moment: row.id, row: toMoment(row) }); evWho = WHO_DB[row.person]; } });
 }
 async function pin(id) { await adminApi({ action: "featured_set", id }); addPatch({ pin: id }); }
 function editPoster() {

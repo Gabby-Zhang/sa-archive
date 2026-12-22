@@ -5,7 +5,7 @@ const WHO = { ss: "塞若内", ga: "阿塔尔", sa: "两人" };
 const WD = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
 const TITLES = { home: "档案馆", sched: "行程", news: "新闻", events: "大事记", album: "相册", me: "提醒与关于", digest: "每日简报", missions: "塞若内行程汇总" };
 const $ = s => document.querySelector(s);
-let DATA = null, schedWho = "all", schedView = "cal", calYM = "", calDay = "", newsWho = "all", lbList = [], lbIdx = 0;
+let DATA = null, schedWho = "all", schedView = "cal", calYM = "", calDay = "", newsWho = "all", evWho = "sa", lbList = [], lbIdx = 0;
 
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const bg = u => u ? `style="background-image:url('${esc(String(u).replace(/'/g, "%27").replace(/"/g, "%22"))}')"` : "";
@@ -189,15 +189,15 @@ function news() {
     <p class="foot">两人留最近 30 天，阿塔尔 7 天；塞若内标题点名的 30 天，只在正文提到的 7 天。中文标题是机器翻译，以原文为准。</p>`;
 }
 
-// ── 大事记(只收两人)──
+// ── 大事记(默认两人;单人的在 DATA.solo,首页和月历不用)──
 function events() {
   const g = {};
-  DATA.moments.forEach(m => (g[m.date.slice(0, 4)] = g[m.date.slice(0, 4)] || []).push(m));
+  (evWho === "sa" ? DATA.moments : (DATA.solo || []).filter(m => m.p === evWho)).forEach(m => (g[m.date.slice(0, 4)] = g[m.date.slice(0, 4)] || []).push(m));
   const years = Object.keys(g).sort().reverse();
-  const add = adminAdd("add-event", "添加大事记");
-  if (!years.length) return `${add}<p class="empty">还没有两人的记录</p>`;
-  return `${add}<p class="intro">只收两人的时刻：同框、互动、重要的日子。</p>` + years.map(y => `<section class="sec"><div class="year">${y}</div><div class="tl">
-    ${g[y].map(m => `<div class="tl-row"><div class="tl-rail"><i></i><span></span></div><div class="tl-body">
+  const head = `<div class="filters">${["sa", "ss", "ga"].map(k => `<button data-ew="${k}" class="${evWho === k ? "on" : ""}">${WHO[k]}</button>`).join("")}</div>${adminAdd("add-event", "添加大事记")}`;
+  if (!years.length) return `${head}<p class="empty">还没有${WHO[evWho]}的记录</p>`;
+  return `${head}<p class="intro">${evWho === "sa" ? "两人的时刻：同框、互动、重要的日子。" : `${WHO[evWho]}自己的大事记。日常行程在「行程」页。`}</p>` + years.map(y => `<section class="sec"><div class="year">${y}</div><div class="tl">
+    ${g[y].map(m => `<div class="tl-row"><div class="tl-rail"><i class="bg-${evWho}"></i><span></span></div><div class="tl-body">
       <div class="tl-top"><span class="tl-date">${mmdd(m.date)}</span>${m.tag ? `<span class="tag">${esc(m.tag.replace(/^\S+\s/, ""))}</span>` : ""}${adminBtn("event", m.id, "编辑这条大事记")}</div>
       <div class="tl-title">${m.url ? `<a href="${esc(m.url)}" target="_blank" rel="noopener">${esc(m.title)}</a>` : esc(m.title)}</div>
       ${m.note ? `<div class="tl-note">${esc(m.note)}</div>` : ""}
@@ -365,6 +365,8 @@ document.addEventListener("click", ev => {
   if (cm) { calGo(+cm.dataset.month); return; }
   const nw = ev.target.closest("[data-nw]");
   if (nw) { newsWho = nw.dataset.nw; render(); return; }
+  const ew = ev.target.closest("[data-ew]");
+  if (ew) { evWho = ew.dataset.ew; render(); return; }
   if (ev.target.id === "push-on") {
     const topics = [...document.querySelectorAll(".push input:checked")].map(i => i.value);
     pushDo(() => pushOn(topics));

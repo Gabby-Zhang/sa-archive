@@ -101,7 +101,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .tl { display: flex; flex-direction: column; }
 .tl-row { display: flex; gap: 14px; }
 .tl-rail { display: flex; flex-direction: column; align-items: center; width: 14px; flex-shrink: 0; }
-.tl-rail i { width: 11px; height: 11px; border-radius: 6px; background: var(--sa); margin-top: 5px; }
+.tl-rail i { width: 11px; height: 11px; border-radius: 6px; margin-top: 5px; }
 .tl-rail span { flex: 1; width: 1px; background: #D9D2C3; }
 .tl-body { flex: 1; min-width: 0; padding-bottom: 20px; }
 .tl-top { display: flex; align-items: center; gap: 8px; font-size: 12px; }
