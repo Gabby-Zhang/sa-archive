@@ -10,7 +10,7 @@
   - 首页海报:管理员置顶的同框事件(profile_items featured_moment),没置顶取最新 S&A 事件
   - 每日简报:daily_digest 最近 14 天,有修改版用修改版;只上 status=published(默认自动发布,管理员撤下的不上)
 
-  - 新闻:news 表,阿塔尔 7 天、塞若内和两人 30 天(后两者少);标题机翻,只给标题和原文链接,不搬正文;
+  - 新闻:news 表,阿塔尔 7 天、两人 30 天、塞若内标题点名的 30 天(只在正文提到他的 7 天,各国报道太多太杂);标题机翻,只给标题和原文链接,不搬正文;
     同一件事多家报道合并成一条(others)
 
   - 塞若内行程汇总:data/sejourne_missions.json → 单独的 site/missions.json
@@ -264,7 +264,24 @@ def digests():
 
 # ── 新闻 ──────────────────────────────────────────────────
 NEWS_DAYS = {"ga": 7, "ss": 30, "sa": 30}
-NEWS_MAX = {"ga": 150, "ss": 100, "sa": 100}
+NEWS_MAX = {"ga": 150, "ss": 200, "sa": 100}
+SS_MENTION_DAYS = 7      # 标题里没有塞若内名字、只在正文提到的,只留这么多天
+_SS_NAME = re.compile(r"s[ée]journ|сежурн|σεζουρν", re.I)
+
+# 同一家媒体去掉域名后缀还对不上的写法
+_OUTLET_ALIAS = {"bfmtv": "bfm", "francetvinfo": "franceinfo", "lcpassembleenationale": "lcp", "tf1info": "tf1"}
+
+
+def _outlet(src):
+    """媒体名归一:「Le Parisien」=「leparisien.fr」,「BFM」=「bfmtv.com」。"""
+    import unicodedata
+    s = unicodedata.normalize("NFKD", (src or "").lower()).strip()
+    s = "".join(c for c in s if not unicodedata.combining(c))
+    if re.fullmatch(r"[\w-]+(\.[\w-]+)*\.[a-z]{2,}", s):
+        s = re.sub(r"^(www|m|fr|en)\.(?=.+\.)", "", s)
+        s = re.sub(r"(\.com?)?\.[a-z]+$", "", s)
+    s = re.sub(r"[\W_]+", "", s)
+    return _OUTLET_ALIAS.get(s, s)
 
 
 def _news_time(raw):
@@ -303,6 +320,8 @@ def news():
         if (r.get("category") == "historical" or news_deleted.blocked(r, deleted) or not p or not title or not url.startswith("http")
                 or not dt or not now - timedelta(days=NEWS_DAYS[p]) <= dt <= now + timedelta(days=1)):
             continue
+        if p == "ss" and not _SS_NAME.search(title) and dt < now - timedelta(days=SS_MENTION_DAYS):
+            continue
         items.append((dt, p, title, url, (r.get("source") or "").strip(), at, str(r["id"])))
     items.sort(key=lambda x: x[0], reverse=True)
 
@@ -314,7 +333,7 @@ def news():
         if hit:   # 同一家重复收录的不算「另有报道」
             it = hit["it"]
             it["ids"].append(nid)     # 管理员删除时整组一起删,不然下一家又冒出来
-            if src and src.lower() not in {x["src"].lower() for x in [it, *it.get("others", [])]}:
+            if src and _outlet(src) not in {_outlet(x["src"]) for x in [it, *it.get("others", [])]}:
                 it.setdefault("others", []).append({"src": src, "url": url})
             continue
         if n.get(p, 0) >= NEWS_MAX[p]:

@@ -138,7 +138,7 @@ function news() {
     ${dg && newsWho === "all" ? digestCard(dg, 4) : ""}
     ${days.map(d => `<div class="daylabel">${+d.slice(5, 7)} 月 ${+d.slice(8)} 日 · ${wd(d)}${d === t ? " · 今天" : ""}</div>
       <div class="box">${g[d].map(n => newsHTML(n)).join("")}</div>`).join("") || `<p class="empty">最近没有新闻</p>`}
-    <p class="foot">阿塔尔留最近 7 天，塞若内和两人留最近 30 天。中文标题是机器翻译，以原文为准。</p>`;
+    <p class="foot">两人留最近 30 天，阿塔尔 7 天；塞若内标题点名的 30 天，只在正文提到的 7 天。中文标题是机器翻译，以原文为准。</p>`;
 }
 
 // ── 大事记(只收两人)──
