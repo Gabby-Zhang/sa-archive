@@ -17,6 +17,7 @@ description: GitHub Actions 版:解析管理员经 Telegram 机器人发来的�
 - `image_url`:截图已传到图床的公开链接(可能为空),入库时要带上,见下
 - `sent_at_paris`:发送时间(巴黎时区),用来推断「今天 / ce soir / demain / 本周三」和年份
 - `forwarded_original_date_paris`:若是转发,原消息发出的时间(推断相对日期时用它更准)
+- `weekdays`:消息当天前后的「日期 → 星期(中/法)」对照表。**凡是涉及星期几都查这张表,不要自己算**
 
 ## Step 2 — 判断存到哪里
 
@@ -39,7 +40,8 @@ description: GitHub Actions 版:解析管理员经 Telegram 机器人发来的�
 ### A) 行程 → `schedule`
 - `event_date`:`YYYY-MM-DD`。图里写明日期就用它,年份取离发送时间最近的那一年,**核对星期几**,对不上
   以日期数字为准并在回复里提一句;只写「ce soir / aujourd'hui / 今晚」→ 发送日(转发的用原消息日期);
-  「demain」→ +1 天;推不出确切日期(「mi-novembre」「prochainement」)→ 不入库,回复说明
+  「demain」→ +1 天;只写星期几(「MARDI 18h」)→ 查 `weekdays`,取消息当天或之后最近的那个(**当天就是
+  那个星期几且时间还没过,就是当天**;内容明显是已经发生的事则往前找);推不出确切日期(「mi-novembre」「prochainement」)→ 不入库,回复说明
 - `title`:法语为主,开头放类型 emoji(📺 电视、📻 电台、🎙️ 专访/播客、🗣️ 辩论、✈️ 出访、🤝 会见、
   🎤 演讲/集会、📍 其它现场活动、💻 线上),有时间就括号带上。
   例:`📺 Gabriel Attal invité du 20H de TF1 (20h, Gilles Bouleau)`

@@ -18,7 +18,7 @@ import pathlib
 import sys
 import urllib.parse
 import urllib.request
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 API = "https://api.telegram.org"
@@ -47,6 +47,14 @@ def _api(method, payload):
 
 def _paris(ts):
     return datetime.fromtimestamp(ts, timezone.utc).astimezone(PARIS).isoformat(timespec="minutes")
+
+
+def _weekdays(ts):
+    """发送日前 7 天 ~ 后 14 天的「日期 → 星期」对照。模型自己推星期会错(曾把 12-23 周三当周二)。"""
+    day = datetime.fromtimestamp(ts, timezone.utc).astimezone(PARIS).date()
+    names = ("周一 lundi", "周二 mardi", "周三 mercredi", "周四 jeudi", "周五 vendredi", "周六 samedi", "周日 dimanche")
+    days = [day + timedelta(days=i) for i in range(-7, 15)]
+    return {d.isoformat(): names[d.weekday()] + ("(消息当天)" if d == day else "") for d in days}
 
 
 def _upload(image_path, stem):
@@ -104,6 +112,7 @@ def fetch(outdir):
         "sender": msg["from"].get("first_name", ""),
         "sent_at_paris": _paris(msg["date"]),
         "forwarded_original_date_paris": _paris(origin["date"]) if origin.get("date") else "",
+        "weekdays": _weekdays(origin.get("date") or msg["date"]),
         "text": msg.get("text") or msg.get("caption") or "",
         "image_path": image_path,
         "image_url": image_url,
