@@ -106,7 +106,7 @@ function sched() {
     ${schedView === "cal" ? calendar(list) : ""}
     ${schedWho === "ga" ? "" : `<a class="box mis-entry" href="#missions"><span class="ic">✈️</span><span><b>塞若内行程汇总</b><small>出差地图 · 每一天在哪 · 回了几次巴黎</small></span><span class="go">›</span></a>`}
     ${schedView === "cal" ? "" : `<section class="sec"><div class="sec-head"><h2>接下来</h2></div>${up.length ? byDay(up) : `<p class="empty">暂无</p>`}</section>
-    <section class="sec"><div class="sec-head"><h2>最近 30 天</h2></div>${past.length ? byDay(past) : `<p class="empty">暂无</p>`}</section>`}`;
+    <section class="sec"><div class="sec-head"><h2>最近 60 天</h2></div>${past.length ? byDay(past) : `<p class="empty">暂无</p>`}</section>`}`;
 }
 
 // 月历:每天按人各一排圆点(最多 3 个),点某天在下面看当天行程;有两人大事记的日子整格标红

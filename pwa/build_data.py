@@ -42,7 +42,7 @@ ICS_URL = "https://raw.githubusercontent.com/Gabby-Zhang/sejourn-calendar/main/s
 SS, GA = "Stéphane Séjourné", "Gabriel Attal"
 SA_NAMES = {"S&A", "两人"}
 PREDICTED = ("[AN_AUTO]", "[EU_AUTO]", "[EP_MAYBE]", "[COUNCIL_AUTO]")
-PAST_DAYS, FUTURE_DAYS = 14, 60
+PAST_DAYS, FUTURE_DAYS = 60, 60
 _CJK = re.compile(r"[\u4e00-\u9fff]")
 
 
