@@ -52,11 +52,12 @@ HELP = ("发照片或视频(20MB 以内)给我就会存进图库并放进网页�
         "说明里写人物(老塔 / 塞若内 / 两人)、来源(@账号、欧委会、欧洲议会)、日期(12.03)、合集(#2026-11dump),都可以省略。\n"
         "回复某张照片补一句说明可以修改;回复照片发「撤回」删掉,「撤回 整组」删整组。")
 
+# SS / GA / SA 前后只要不是字母就算,#SS_June_Dump、#GA2026 也能认出(\b 把下划线、数字、汉字当成同一个词)
 _PERSON = [
-    ("Gabriel Attal", re.compile(r"老塔|阿塔尔|塔塔|attal|\bga\b|加布里埃尔", re.I)),
-    ("Stéphane Séjourné", re.compile(r"塞若内|塞茹尔内|s[ée]journ[ée]|\bss\b|斯特凡", re.I)),
+    ("Gabriel Attal", re.compile(r"老塔|阿塔尔|塔塔|attal|(?<![a-z])ga(?![a-z])|加布里埃尔", re.I)),
+    ("Stéphane Séjourné", re.compile(r"塞若内|塞茹尔内|s[ée]journ[ée]|(?<![a-z])ss(?![a-z])|斯特凡", re.I)),
 ]
-_BOTH = re.compile(r"两人|同框|s&a|\bsa\b", re.I)
+_BOTH = re.compile(r"两人|同框|s&a|(?<![a-z])sa(?![a-z])", re.I)
 _HANDLE = re.compile(r"@([A-Za-z0-9_.]{2,40})")
 _ALBUM = re.compile(r"[#＃](\S{1,40})")
 _SRC_EXPLICIT = re.compile(r"来源\s*[:：]\s*([^\n，,;；]+)")  # 到换行/逗号为止,所以「来源」写在最后
@@ -86,8 +87,10 @@ def parse_caption(text, today=None):
         meta["album"] = a.group(1)
         rest = rest.replace(a.group(0), " ")
 
-    found = [name for name, rx in _PERSON if rx.search(text)]
-    if _BOTH.search(text) or len(found) == 2:
+    # @账号 里碰巧有 ss / ga 不算(@ss_fan);带姓的账号(@gabrielattal)照样算
+    names = _HANDLE.sub(lambda m: m.group(0) if re.search(r"attal|s[ée]journ", m.group(0), re.I) else " ", text)
+    found = [name for name, rx in _PERSON if rx.search(names)]
+    if _BOTH.search(names) or len(found) == 2:
         meta["person"] = "S&A"
     elif found:
         meta["person"] = found[0]
