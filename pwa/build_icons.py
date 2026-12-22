@@ -1,8 +1,8 @@
 """
-生成网页图标(圆章:天蓝底 + 粉圈 + S♥A,Libre Baskerville Bold)。改图标时才在本机跑,产物进 git。
+生成网页图标(圆章:天蓝底 + 粉圈 + S♥A,Montserrat Bold)。改图标时才在本机跑,产物进 git。
 
   pip install fonttools brotli cairosvg
-  npm pack @fontsource/libre-baskerville   # 解压后取 files/libre-baskerville-latin-700-normal.woff2(OFL 授权)
+  npm pack @fontsource/montserrat   # 解压后取 files/montserrat-latin-700-normal.woff2(OFL 授权)
   python3 pwa/build_icons.py <那个 woff2>
 
 字母转成了路径,网页不用加载字体。mark.svg 是顶栏圆章;PNG 是桌面图标(整块蓝底,系统自己裁圆角)和 favicon。
@@ -18,34 +18,32 @@ from fontTools.ttLib import TTFont
 
 ICONS = pathlib.Path(__file__).resolve().parent / "site" / "icons"
 BLUE, RING, PINK, WHITE = "#4676BC", "#FFC6D8", "#FFB3CB", "#FFFFFF"
-WIDTH, GAP = 67, 1.6   # 字号按「S&A」总宽 67 定(画布 100×100),& 的位置放爱心
-# A 上窄下宽,按外沿居中会显得右边空:A 往爱心靠 4.5,两边的平均间距才相等;整体再右移一半回到正中
-A_SHIFT, ALL_SHIFT = -4.5, 2.25
-HEART = ('<path fill="%s" transform="translate(46 50) scale(.74) translate(-50 -50.7)" '
-         'd="M50 63C38 54 36.5 48.5 36.5 45.3a6.9 6.9 0 0 1 13.5-2 6.9 6.9 0 0 1 13.5 2C63.5 48.5 62 54 50 63Z"/>' % PINK)
+# 画布 100×100。字高 20,爱心宽 HEART_W;A 上窄下宽,所以右边间距要比左边小,看起来才一样
+CAP, BASE = 20, 60
+HEART_W, HEART_SCALE, HEART_Y = 17.28, .64, 49.6
+GAP_S, GAP_A = 2.6, -.8
+HEART = "M50 63C38 54 36.5 48.5 36.5 45.3a6.9 6.9 0 0 1 13.5-2 6.9 6.9 0 0 1 13.5 2C63.5 48.5 62 54 50 63Z"
 
 
 def letters(font):
     gs, cmap = font.getGlyphSet(), font.getBestCmap()
-    boxes = []
-    for ch in "S&A":
+    box = {}
+    for ch in "SA":
         bp = BoundsPen(gs)
         gs[cmap[ord(ch)]].draw(bp)
-        boxes.append((ch, bp.bounds))
-    scale = (WIDTH - 2 * GAP) / sum(b[2] - b[0] for _, b in boxes)
-    cap = boxes[2][1][3]                     # 按 A 的高度垂直居中
-    x, y, out = 50 - WIDTH / 2, 50 + cap * scale / 2, ""
-    for ch, (x0, _, x1, _) in boxes:
-        if ch == "&":
-            out += HEART
-            x += (x1 - x0) * scale + GAP
-            continue
-        dx = A_SHIFT if ch == "A" else 0
+        box[ch] = bp.bounds
+    k = CAP / box["A"][3]
+    width = {ch: (b[2] - b[0]) * k for ch, b in box.items()}
+
+    def path(ch, left):
         pen = SVGPathPen(gs, ntos=lambda v: f"{v:.2f}".rstrip("0").rstrip("."))
-        gs[cmap[ord(ch)]].draw(TransformPen(pen, (scale, 0, 0, -scale, x + dx - x0 * scale, y)))
-        out += f'<path fill="{WHITE}" d="{pen.getCommands()}"/>'
-        x += (x1 - x0) * scale + GAP
-    return f'<g transform="translate({ALL_SHIFT} 0)">{out}</g>'
+        gs[cmap[ord(ch)]].draw(TransformPen(pen, (k, 0, 0, -k, left - box[ch][0] * k, BASE)))
+        return f'<path fill="{WHITE}" d="{pen.getCommands()}"/>'
+
+    left = 50 - (width["S"] + GAP_S + HEART_W + GAP_A + width["A"]) / 2
+    mid = left + width["S"] + GAP_S + HEART_W / 2
+    heart = (f'<path fill="{PINK}" transform="translate({mid:.2f} {HEART_Y}) scale({HEART_SCALE}) translate(-50 -50.7)" d="{HEART}"/>')
+    return path("S", left) + heart + path("A", mid + HEART_W / 2 + GAP_A)
 
 
 def main():
