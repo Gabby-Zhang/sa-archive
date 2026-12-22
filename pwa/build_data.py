@@ -173,9 +173,13 @@ def schedule():
 
 # ── 相册 ──────────────────────────────────────────────────
 def albums():
+    cols = "id,title,person,date,credit,album,tag,drive_url"
+    q = {"miniapp": "is.true", "order": "date.desc,id.desc"}
     try:
-        rows = sb.get_all("images", {"select": "id,title,person,date,credit,album,tag,drive_url",
-                                     "miniapp": "is.true", "order": "date.desc,id.desc"})
+        try:
+            rows = sb.get_all("images", {"select": cols + ",video_url", **q})
+        except Exception:   # 没跑 2026-12_images_video.sql:没有视频列,照片照常
+            rows = sb.get_all("images", {"select": cols, **q})
     except Exception as e:   # 多半是 scripts/sql/2026-12_images_miniapp.sql 还没跑
         print(f"⚠️ 相册读取失败(images 表缺 miniapp/credit/album 列?):{e}")
         return []
@@ -187,7 +191,7 @@ def albums():
         groups.setdefault(name, []).append({
             "url": img_url(r["drive_url"]), "title": (r.get("title") or ""),
             "date": str(r.get("date") or "")[:10], "credit": r.get("credit") or "",
-            "p": who(r.get("person"))})
+            "p": who(r.get("person")), **({"video": r["video_url"]} if r.get("video_url") else {})})
     out = []
     for name, photos in groups.items():
         ps = {ph["p"] for ph in photos if ph["p"]}

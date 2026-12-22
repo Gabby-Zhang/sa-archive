@@ -15,6 +15,8 @@ const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")
 const mmdd = s => s.slice(5).replace("-", ".");
 const wd = s => WD[pd(s).getDay()];
 const daysFrom = s => Math.round((pd(s) - today()) / 86400000);
+const vid = p => p.video ? " vid" : "";
+const count = ps => { const v = ps.filter(p => p.video).length, n = ps.length - v; return [n && n + " 张", v && v + " 个视频"].filter(Boolean).join(" · "); };
 const albumHref = a => "#album/" + encodeURIComponent(a.name);
 
 function itemHTML(e, withDay = true) {
@@ -66,8 +68,8 @@ function home() {
     const ph = a.photos, extra = ph.length - 3;
     out.push(`<section class="sec"><div class="sec-head"><h2>照片合集</h2><a class="more" href="#album">全部合集 ›</a></div>
       <div class="box"><a href="${albumHref(a)}" class="collage" aria-label="打开合集 ${esc(a.name)}">
-        ${ph.slice(0, 3).map((p, i) => `<div class="c" ${bg(p.url)}>${i === 2 && extra > 0 ? `<div class="plus">+${extra}</div>` : ""}</div>`).join("")}
-      </a><div class="alb-foot"><div><b>#${esc(a.name)}</b>${whoHTML(a.p, `共 ${ph.length} 张${a.credit ? " · " + a.credit : ""}`)}</div>
+        ${ph.slice(0, 3).map((p, i) => `<div class="c${i === 2 && extra > 0 ? "" : vid(p)}" ${bg(p.url)}>${i === 2 && extra > 0 ? `<div class="plus">+${extra}</div>` : ""}</div>`).join("")}
+      </a><div class="alb-foot"><div><b>#${esc(a.name)}</b>${whoHTML(a.p, `共 ${count(ph)}${a.credit ? " · " + a.credit : ""}`)}</div>
       <a class="btn" href="${albumHref(a)}">打开合集</a></div></div></section>`);
   }
 
@@ -119,8 +121,8 @@ function albums() {
   const g = {};
   DATA.albums.forEach(a => (g[a.date.slice(0, 7)] = g[a.date.slice(0, 7)] || []).push(a));
   return Object.entries(g).map(([ym, as]) => `<section class="sec"><div class="month">${ym.slice(0, 4)} 年 ${+ym.slice(5)} 月</div>
-    <div class="grid2">${as.map(a => `<a class="alb" href="${albumHref(a)}"><div class="cover" ${bg(a.photos[0].url)}></div>
-      <b>#${esc(a.name)}</b>${whoHTML(a.p, a.photos.length + " 张")}${a.credit ? `<div class="credit">${esc(a.credit)}</div>` : ""}</a>`).join("")}</div></section>`).join("")
+    <div class="grid2">${as.map(a => `<a class="alb" href="${albumHref(a)}"><div class="cover${vid(a.photos[0])}" ${bg(a.photos[0].url)}></div>
+      <b>#${esc(a.name)}</b>${whoHTML(a.p, count(a.photos))}${a.credit ? `<div class="credit">${esc(a.credit)}</div>` : ""}</a>`).join("")}</div></section>`).join("")
     + `<p class="foot">点开合集看大图，左右切换。</p>`;
 }
 
@@ -128,8 +130,8 @@ function album(name) {
   const a = DATA.albums.find(x => x.name === name);
   if (!a) return `<p class="empty">找不到这个合集</p>`;
   lbList = a.photos;
-  return `<div>${whoHTML(a.p, `${a.photos.length} 张${a.credit ? " · " + a.credit : ""}`)}</div>
-    <div class="photos">${a.photos.map((p, i) => `<button data-i="${i}" ${bg(p.url)} aria-label="看大图 ${i + 1}"></button>`).join("")}</div>`;
+  return `<div>${whoHTML(a.p, `${count(a.photos)}${a.credit ? " · " + a.credit : ""}`)}</div>
+    <div class="photos">${a.photos.map((p, i) => `<button data-i="${i}" class="${vid(p).trim()}" ${bg(p.url)} aria-label="${p.video ? "播放视频" : "看大图"} ${i + 1}"></button>`).join("")}</div>`;
 }
 
 // ── 每日简报(往期)──
@@ -185,15 +187,20 @@ $("#back").onclick = () => (history.length > 1 ? history.back() : (location.hash
 function openLB(i) {
   lbIdx = (i + lbList.length) % lbList.length;
   const p = lbList[lbIdx];
-  $("#lb-img").src = p.url;
+  const v = $("#lb-vid");
+  v.pause();
+  v.hidden = !p.video;
+  $("#lb-img").hidden = !!p.video;
+  if (p.video) { v.poster = p.url; v.src = p.video; }
+  else { v.removeAttribute("src"); $("#lb-img").src = p.url; }
   $("#lb-cap").textContent = [p.title, p.date, p.credit && "来源：" + p.credit].filter(Boolean).join(" · ");
   $("#lb").hidden = false;
 }
-$("#lb-close").onclick = () => ($("#lb").hidden = true);
+$("#lb-close").onclick = () => { $("#lb-vid").pause(); $("#lb").hidden = true; };
 $("#lb-prev").onclick = () => openLB(lbIdx - 1);
 $("#lb-next").onclick = () => openLB(lbIdx + 1);
 let tx = null;
-$("#lb").addEventListener("touchstart", e => (tx = e.touches[0].clientX), { passive: true });
+$("#lb").addEventListener("touchstart", e => (tx = e.target.id === "lb-vid" ? null : e.touches[0].clientX), { passive: true });
 $("#lb").addEventListener("touchend", e => {
   if (tx === null) return;
   const dx = e.changedTouches[0].clientX - tx;

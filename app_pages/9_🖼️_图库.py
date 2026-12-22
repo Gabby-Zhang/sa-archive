@@ -321,7 +321,9 @@ if images:
                 f'<div style="color:#666;font-size:0.75rem">{img.get("date","")} · {img.get("tag","")}'
                 f'{" · 来源 " + img["credit"] if img.get("credit") else ""}'
                 f'{" · 合集 #" + img["album"] if img.get("album") else ""}'
-                f'{" · 📱 网页相册" if img.get("miniapp") else ""}</div>'
+                f'{" · 📱 网页相册" if img.get("miniapp") else ""}'
+                + (f' · <a href="{img["video_url"]}" target="_blank">🎬 看视频</a>' if img.get("video_url") else "") +
+                f'</div>'
                 f'</div>',
                 unsafe_allow_html=True)
 

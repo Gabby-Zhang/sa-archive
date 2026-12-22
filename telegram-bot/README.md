@@ -100,7 +100,7 @@
 
 ### 部署(一次性)
 
-1. **Supabase 建列**:后台 SQL Editor 运行 `scripts/sql/2026-12_images_miniapp.sql`(重复运行无害)。
+1. **Supabase 建列**:后台 SQL Editor 运行 `scripts/sql/2026-12_images_miniapp.sql` 和 `scripts/sql/2026-12_images_video.sql`(重复运行无害)。
 2. **建机器人**:@BotFather → `/newbot`,拿 token。
 3. **GitHub secret**:sa-archive → Settings → Secrets → Actions 新增 `TELEGRAM_PHOTO_BOT_TOKEN`。
 4. **第二个 Cloudflare Worker**(如 `sa-archive-photo`):代码粘同一份 `worker.js`;变量同上面第 4 步
@@ -118,6 +118,8 @@
   - **合集**:`#标签`(不带空格,如 `#2026-11dump`)。同一个标签的照片归进同一个相册——ins 每月 dump 超过 10 张就分几次发,标签写一样即可
   - 其余文字当图片说明。一组图只要有一张带说明,整组都按它存
 - 认不出人物 → 存为「待定」并提醒;**回复那张照片**发「老塔」之类就改好(整组一起改)。回复照片发其它说明也能改来源/日期/说明
+- **视频**:20MB 以内(Telegram 机器人的下载上限)。存之前压成 720p,一分钟最多约 12MB;回复会报图库已用多少空间,用到 90% 就不再收视频。
+  上限按 Supabase 免费版 1GB 算,升级了就改 `photo.py` 的 `LIMIT_MB`。第一次用之前先跑 `scripts/sql/2026-12_images_video.sql`,并把新版 `worker.js` 粘进照片机器人的 Worker
 - **撤回**:回复照片发「撤回」删这张、「撤回 整组」删整组;不回复直接发「撤回」删最近一张
 - 存进去的照片在网站「🖼️ 图库」里也看得到(带「📱 网页相册」标记),管理员可在那里逐张切换「放进网页相册」;
   **「私下照片」分类永远不进小程序**

@@ -73,8 +73,12 @@ export default {
       (msg.photo && msg.photo.length) ||
       (msg.document && (msg.document.mime_type || "").startsWith("image/"))
     );
-    if (!hasImage && !text && !msg.caption) {
-      await reply(env, chatId, msg.message_id, "只收图片或文字哦。");
+    // 视频只有照片机器人收(行程机器人看不了视频)
+    const hasVideo = photoBot && Boolean(
+      msg.video || (msg.document && (msg.document.mime_type || "").startsWith("video/"))
+    );
+    if (!hasImage && !hasVideo && !text && !msg.caption) {
+      await reply(env, chatId, msg.message_id, photoBot ? "只收照片、视频或文字哦。" : "只收图片或文字哦。");
       return new Response("ok");
     }
 

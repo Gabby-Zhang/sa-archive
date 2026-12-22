@@ -20,6 +20,8 @@ workflow telegram_photo.yml(repository_dispatch type telegram_photo)调用:
   · 认不出人物 → 先存为「待定」,机器人会提醒;**回复那张照片**补一句(如「老塔 ins」)就改好,整组一起改。
   · 每日简报审核:回复照片机器人发来的简报,「发布」/ 修改后的全文 / 「不发」(草稿由 digest.py 发出)。
   · 回复某张照片发「撤回」→ 删掉这张;「撤回 整组」→ 删掉整组;不回复直接发「撤回」→ 删最近一张。
+  · 视频也收(≤20MB,Telegram 机器人的下载上限):压成 720p 再存,封面图进 drive_url、视频进 video_url;
+    回复里报 Storage 已用容量,超过上限(GALLERY_LIMIT_MB,默认 1000)的 90% 就拒收视频,给照片留空间。
   · 成功的照片会被点一个 👌;失败一定会回「⚠️」+ 日志链接。
 
 需要 images 表新增的列见 scripts/sql/2026-12_images_miniapp.sql。
@@ -29,7 +31,9 @@ import json
 import os
 import pathlib
 import re
+import subprocess
 import sys
+import tempfile
 import time
 import urllib.parse
 import urllib.request
@@ -41,8 +45,10 @@ import tg  # noqa: E402
 
 PENDING = "待定"
 UNDO_WORDS = {"撤回", "撤销", "删除", "/undo", "undo"}
+TG_MAX = 20 * 1024 * 1024          # Telegram Bot API getFile 的上限
+LIMIT_MB = int(os.environ.get("GALLERY_LIMIT_MB") or 1000)  # Supabase 免费版 Storage 约 1GB
 WHO = "Telegram 照片机器人"
-HELP = ("发照片给我就会存进图库并放进网页相册。\n"
+HELP = ("发照片或视频(20MB 以内)给我就会存进图库并放进网页相册。\n"
         "说明里写人物(老塔 / 塞若内 / 两人)、来源(@账号、欧委会、欧洲议会)、日期(12.03)、合集(#2026-11dump),都可以省略。\n"
         "回复某张照片补一句说明可以修改;回复照片发「撤回」删掉,「撤回 整组」删整组。")
 
@@ -185,11 +191,54 @@ def _upload(data, obj, ctype):
     return f"{sb.URL}/storage/v1/object/public/gallery/{obj}"
 
 
+def _video(msg):
+    """消息里的视频对象(直接发的,或作为文件发的 / GIF);不是视频返回 None。"""
+    doc = msg.get("document") or {}
+    return msg.get("video") or (doc if doc.get("mime_type", "").startswith("video/") else None)
+
+
+def _storage_mb(prefix=""):
+    """gallery bucket 已用多少 MB(递归子目录)。"""
+    import requests
+    total, offset = 0, 0
+    while True:
+        r = requests.post(f"{sb.URL}/storage/v1/object/list/gallery", headers=sb.HDR, timeout=30,
+                          json={"prefix": prefix, "limit": 1000, "offset": offset})
+        r.raise_for_status()
+        items = r.json()
+        for it in items:
+            if it.get("id"):
+                total += (it.get("metadata") or {}).get("size", 0) / 1048576
+            else:  # 没有 id 的是子目录
+                total += _storage_mb(f"{prefix}/{it['name']}".strip("/"))
+        if len(items) < 1000:
+            return total
+        offset += 1000
+
+
+def compress(data, ext):
+    """视频 → (720p H.264 mp4, 封面 jpg)。码率不超过原片,也不超过 1.5Mbps(一分钟约 12MB 封顶)。"""
+    with tempfile.TemporaryDirectory() as td:
+        src, out, jpg = (pathlib.Path(td) / n for n in (f"src{ext}", "out.mp4", "poster.jpg"))
+        src.write_bytes(data)
+        dur = float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0",
+                                    str(src)], capture_output=True, text=True, check=True).stdout.strip() or 0)
+        rate = min(1500, max(150, int(len(data) * 8 / 1000 / dur))) if dur else 1500
+        scale = "scale='if(gt(iw,ih),-2,min(720,iw))':'if(gt(iw,ih),min(720,ih),-2)',scale=trunc(iw/2)*2:trunc(ih/2)*2"
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(src), "-map", "0:v:0", "-map", "0:a:0?",
+                        "-vf", scale, "-c:v", "libx264", "-preset", "veryfast", "-crf", "27",
+                        "-maxrate", f"{rate}k", "-bufsize", f"{rate * 2}k", "-pix_fmt", "yuv420p",
+                        "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart", str(out)], check=True, timeout=420)
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-ss", str(min(1, dur / 2)), "-i", str(out),
+                        "-frames:v", "1", "-q:v", "4", str(jpg)], check=True, timeout=60)
+        return out.read_bytes(), jpg.read_bytes()
+
+
 def _download(msg):
     if msg.get("photo"):
         file_id = msg["photo"][-1]["file_id"]
     else:
-        file_id = msg["document"]["file_id"]
+        file_id = (_video(msg) or msg["document"])["file_id"]
     fpath = tg._api("getFile", {"file_id": file_id})["file_path"]
     ext = (pathlib.Path(fpath).suffix or ".jpg").lower()
     with urllib.request.urlopen(f"{tg.API}/file/bot{tg._token()}/{urllib.parse.quote(fpath)}", timeout=60) as r:
@@ -216,6 +265,21 @@ def handle_photo(msg):
         print("已存过,跳过")
         return
 
+    video, used = _video(msg), None
+    if video:
+        if (video.get("file_size") or 0) > TG_MAX:
+            reply(msg, "⚠️ 没存:视频超过 20MB,Telegram 不让机器人下载。压缩或剪短一点再发。")
+            return
+        try:
+            _rows({"select": "video_url", "limit": "1", "id": "eq.0"})
+        except Exception:
+            reply(msg, "⚠️ 没存:数据库还没有视频字段。先在 Supabase 运行 scripts/sql/2026-12_images_video.sql。")
+            return
+        used = _storage_mb()
+        if used > LIMIT_MB * 0.9:
+            reply(msg, f"⚠️ 没存:图库空间快满了({used:.0f} / {LIMIT_MB} MB),先不收视频,照片还能发。")
+            return
+
     caption = (msg.get("caption") or "").strip()
     group = msg.get("media_group_id") or ""
     meta = parse_caption(caption) if caption else {}
@@ -232,7 +296,14 @@ def handle_photo(msg):
     origin = msg.get("forward_origin") or {}
     default_day = tg._paris(origin.get("date") or msg["date"])[:10]
     data, ext, ctype = _download(msg)
-    url = _upload(data, f"miniapp/{default_day}_{chat}_{mid}{ext}", ctype)
+    base, video_url = f"miniapp/{default_day}_{chat}_{mid}", None
+    if video:
+        data, poster = compress(data, ext)
+        video_url = _upload(data, f"{base}.mp4", "video/mp4")
+        url = _upload(poster, f"{base}.jpg", "image/jpeg")
+        used += (len(data) + len(poster)) / 1048576
+    else:
+        url = _upload(data, f"{base}{ext}", ctype)
 
     row = {
         "title": meta.get("title", ""),
@@ -247,6 +318,8 @@ def handle_photo(msg):
         "tg_group": group or None,
         "album": meta.get("album"),
     }
+    if video_url:  # 只有视频才带这一列,没跑视频 SQL 时照片照常能存
+        row["video_url"] = video_url
     saved = sb.insert("images", row)[0]
     sb.audit("insert", "images", saved.get("id"), f"网页相册 · {_describe(saved)}", who=WHO)
 
@@ -263,6 +336,8 @@ def handle_photo(msg):
         head = f"✅ 已存进图库(网页相册){'(这组按这条说明存)' if group else ''}:{_describe(saved)}"
         if saved["person"] == PENDING:
             head += "\n❓ 没认出是谁:回复这张照片说「老塔」「塞若内」或「两人」就能改。"
+        if video:
+            head += f"\n🎬 视频压缩后 {len(data) / 1048576:.1f} MB,图库共用 {used:.0f} / {LIMIT_MB} MB"
         print(head, f"(组内已存 {n} 张)" if group else "")
         reply(msg, head)
 
@@ -286,8 +361,7 @@ def handle_undo(msg, whole_group):
         return
     for r in rows:
         sb.delete("images", {"id": f"eq.{r['id']}"})
-        path = _storage_path(r.get("drive_url"))
-        if path:
+        for path in filter(None, (_storage_path(r.get("drive_url")), _storage_path(r.get("video_url")))):
             sb.delete_storage("gallery", path)
         sb.audit("delete", "images", r["id"], f"照片机器人撤回 · {_describe(r)}", who=WHO)
     reply(msg, f"🗑️ 已从图库删除 {len(rows)} 张。")
@@ -347,7 +421,7 @@ def main():
     event = json.loads(pathlib.Path(os.environ["GITHUB_EVENT_PATH"]).read_text())
     msg = event["client_payload"]["message"]
     try:
-        is_image = bool(msg.get("photo")) or (msg.get("document") or {}).get("mime_type", "").startswith("image/")
+        is_image = bool(msg.get("photo") or _video(msg)) or (msg.get("document") or {}).get("mime_type", "").startswith("image/")
         text = (msg.get("text") or "").strip()
         words = text.split()
         if is_image:
