@@ -1,4 +1,4 @@
-// 管理员:登录、改行程、改每日简报(接口 functions/api/admin.js)。普通访客只会看到「我的」页底部的登录入口。
+// 管理员:登录、改行程、改每日简报、删新闻(接口 functions/api/admin.js)。普通访客只会看到「提醒与关于」页底部的登录入口。
 "use strict";
 
 let ADMIN = false, ADMIN_DIGESTS = null, adminMsg = "";
@@ -30,6 +30,7 @@ function adminApply(d) {
   const ps = (store("patches") || []).filter(p => !(Date.parse(d.generated_at) >= p.at));   // 数据比修改新 = 已经包含了
   store("patches", ps.length ? ps : null);
   for (const p of ps) {
+    if (p.news) { d.news = (d.news || []).filter(n => n.ids[0] !== p.news); continue; }
     if (p.del) d.schedule = d.schedule.filter(e => refOf(e) !== p.ref);
     else d.schedule.filter(e => refOf(e) === p.ref).forEach(e => {
       if (p.set.date) e.date = p.set.date;
@@ -44,10 +45,11 @@ function addPatch(p) { store("patches", [...(store("patches") || []), { ...p, at
 
 // ── 页面上的入口 ──
 const adminEditBtn = e => ADMIN && refOf(e) ? `<button class="edit" data-edit="${esc(refOf(e))}" aria-label="编辑这条行程">✏️</button>` : "";
+const adminNewsBtn = n => ADMIN && n.ids ? `<button class="edit" data-news="${esc(n.ids[0])}" aria-label="删除这条新闻">🗑️</button>` : "";
 function adminBox() {
   const msg = adminMsg ? `<p class="msg" role="status">${esc(adminMsg)}</p>` : "";
   if (ADMIN) return `<div class="box install push admin"><h3>👑 管理员已登录</h3>
-      行程：在「行程」页点每条右边的 ✏️<br>简报：<a href="#digest">每日简报</a>里点「编辑」
+      行程：在「行程」页点每条右边的 ✏️<br>新闻：每条右边的 🗑️ 可删除<br>简报：<a href="#digest">每日简报</a>里点「编辑」
       <div class="btns"><button class="ghost" id="admin-out">退出登录</button></div>${msg}</div>`;
   return `<details class="box install push admin" ${adminMsg ? "open" : ""}><summary>管理员登录</summary>
       <form id="admin-form"><input type="text" name="username" value="sa-archive" autocomplete="username" hidden>
@@ -100,6 +102,16 @@ function editSchedule(ref) {
   };
 }
 
+function deleteNews(id) {
+  const n = (DATA.news || []).find(x => x.ids[0] === id);
+  if (!n) return;
+  const more = (n.others || []).length;
+  openDlg(`<form method="dialog"><h3>删除这条新闻？</h3><p>${esc(n.title)}</p>
+    <p class="hint">${more ? `合并在一起的另外 ${more} 家报道也会删除。` : ""}档案馆里也会一起删，以后自动抓取不会再收进来。已经发到 Telegram 的消息不受影响。</p>
+    <div class="btns"><button type="button" data-do="del">删除</button><button type="button" class="ghost" data-do="close">取消</button></div></form>`);
+  dlg().querySelector("[data-do=del]").onclick = () => run(() => adminApi({ action: "news_delete", ids: n.ids }), () => addPatch({ news: id }));
+}
+
 function editDigest(day) {
   const d = ADMIN_DIGESTS.find(x => x.day === day);
   if (!d) return;
@@ -140,6 +152,7 @@ document.addEventListener("click", async ev => {
   const t = ev.target.closest("button");
   if (!t) return;
   if (t.dataset.edit) { ev.preventDefault(); editSchedule(t.dataset.edit); }
+  else if (t.dataset.news) deleteNews(t.dataset.news);
   else if (t.dataset.digest) editDigest(t.dataset.digest);
   else if (t.dataset.do === "close") dlg().close();
   else if (t.id === "admin-out") {

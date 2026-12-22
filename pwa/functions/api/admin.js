@@ -1,6 +1,6 @@
 // Cloudflare Pages Function:/api/admin —— 手机网页的管理员登录 + 改行程 / 改每日简报。
 //   GET                       是否已登录;已登录时附最近 14 天的简报(含已撤下的)
-//   POST {action:"login"|"logout"|"schedule_save"|"schedule_delete"|"digest_save", …}
+//   POST {action:"login"|"logout"|"schedule_save"|"schedule_delete"|"digest_save"|"news_delete", …}
 // 只有一个密码(GitHub secret PWA_ADMIN_PASSWORD → pwa_deploy.yml 写成 Pages 变量 ADMIN_PASSWORD),
 // 和 Streamlit 后台的账号无关。登录态是签名 cookie;改密码后旧登录全部失效。
 // 行程修正的写法必须和 utils/schedule_overrides.py 一致(同一张 profile_items,Streamlit 后台也读写)。
@@ -141,6 +141,22 @@ async function digestSave(env, b) {
   await audit(env, "update", "daily_digest", b.day, `简报 ${what}`);
 }
 
+// ── 新闻 ──
+// 删行之外再记一笔,否则下次自动抓取又写回来。格式和 utils/news_deleted.py 一致
+async function newsDelete(env, b) {
+  const ids = [...new Set(Array.isArray(b.ids) ? b.ids : [])];
+  if (!ids.length || ids.length > 200 || !ids.every(i => typeof i === "string" && /^[\w-]{1,64}$/.test(i))) throw new Bad("找不到这条新闻");
+  const inIds = `in.(${ids.join(",")})`, where = { person: "eq.S&A", section: "eq.news_deleted" };
+  const rows = await db(env, "GET", "news", { select: "id,title", id: inIds });
+  if (!rows.length) return;                                         // 已经删过了
+  const has = `in.(${rows.map(r => r.id).join(",")})`;
+  await db(env, "DELETE", "profile_items", { ...where, key: has });
+  await db(env, "POST", "profile_items", null, rows.map(r => ({ person: "S&A", section: "news_deleted",
+    key: String(r.id), value: JSON.stringify({ title: r.title || "" }) })));
+  await db(env, "DELETE", "news", { id: has });
+  await audit(env, "delete", "news", rows[0].id, `${rows.length > 1 ? `同一件事 ${rows.length} 条 · ` : ""}${rows[0].title}`);
+}
+
 // ── 入口 ──
 const ready = env => env.SUPABASE_URL && env.SUPABASE_SERVICE_KEY && (env.ADMIN_PASSWORD || "").length >= MIN_PWD;
 
@@ -177,7 +193,7 @@ export async function onRequestPost({ request, env }) {
     if (b.action === "login") return await login(env, b);
     if (b.action === "logout") return json(200, { ok: true }, cookie("", 0));
     if (!(await loggedIn(request, env))) return json(401, { error: "登录已过期，请重新登录" });
-    const fn = { schedule_save: scheduleSave, schedule_delete: scheduleDelete, digest_save: digestSave }[b.action];
+    const fn = { schedule_save: scheduleSave, schedule_delete: scheduleDelete, digest_save: digestSave, news_delete: newsDelete }[b.action];
     if (!fn) return json(400, { error: "不认识的操作" });
     await fn(env, b);
     return json(200, { ok: true });

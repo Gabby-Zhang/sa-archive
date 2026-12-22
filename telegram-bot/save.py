@@ -16,6 +16,9 @@ import sys
 
 import sb
 
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from utils import news_deleted  # noqa: E402
+
 PEOPLE = {"Gabriel Attal", "Stéphane Séjourné", "S&A"}
 
 
@@ -44,6 +47,9 @@ def save_news(d):
     }
     existed = sb.get_all("news", {"select": "id", "id": f"eq.{row['id']}"})
     sb.insert("news", row, upsert_on="id")
+    for k in news_deleted.unblock_keys(row, news_deleted.parse(sb.get_all("profile_items", news_deleted.WHERE))):
+        sb.delete("profile_items", {"person": f"eq.{news_deleted.PERSON}",   # 以前删过、现在自己发回来:解除拦截
+                                    "section": f"eq.{news_deleted.SECTION}", "key": f"eq.{k}"})
     if not existed:  # 本来就有的新闻撤回时不能删
         _ledger("news", row["id"], f"新闻 · {row['person']} · {row['title'][:60]}")
     print(f"{'↩️ 新闻已存在(已更新)' if existed else '✅ 新闻已入库'}: {row['person']} · {row['title'][:60]}")
