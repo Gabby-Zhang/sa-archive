@@ -24,6 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import requests  # noqa: E402
 import sb  # noqa: E402
 from sync_schedule_to_events import ICS_URL, _ics_unescape  # noqa: E402
+from utils import schedule_overrides  # noqa: E402  (sync_schedule_to_events 已把仓库根加进 sys.path)
 
 PARIS = ZoneInfo("Europe/Paris")
 PREDICTED = ("[AN_AUTO]", "[EU_AUTO]", "[EP_MAYBE]", "[COUNCIL_AUTO]")
@@ -96,8 +97,22 @@ def main(out_path):
     sched = sb.get_all("schedule", [("select", "person,event_date,title,location,description"),
                                     ("event_date", f"gte.{today}"), ("event_date", f"lte.{tomorrow}"),
                                     ("order", "event_date.asc")])
+    # 管理员在行程日历页做的修正(改日期/标题、删除)
     try:
-        ics = [e for e in load_ics_days() if e["start"] <= tomorrow and e["end"] >= today]
+        overrides = schedule_overrides.parse(sb.get_all("profile_items", {
+            "select": "key,value", "person": f"eq.{schedule_overrides.PERSON}",
+            "section": f"eq.{schedule_overrides.SECTION}"}))
+    except Exception as e:
+        overrides = {}
+        print(f"⚠️ 行程修正读取失败:{e}")
+    sched = schedule_overrides.apply(sched, overrides, date_key="event_date")
+    try:
+        ics_all = schedule_overrides.apply([{**e, "date": e["start"].isoformat()} for e in load_ics_days()],
+                                           overrides, person="Stéphane Séjourné")
+        for e in ics_all:   # 改了日期的,跨天长度不变、整体挪过去
+            shift = date.fromisoformat(e["date"]) - e["start"]
+            e["start"], e["end"] = e["start"] + shift, e["end"] + shift
+        ics = [e for e in ics_all if e["start"] <= tomorrow and e["end"] >= today]
     except Exception as e:
         ics = []
         lines.append(f"(SS 官方日历读取失败:{e})")

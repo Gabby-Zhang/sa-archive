@@ -44,9 +44,9 @@ jobs:
           done
           if [ -s /tmp/daily/summary.txt ]; then
             python telegram-bot/tg.py send < /tmp/daily/summary.txt
-            # 小程序简报:存草稿 + 用小程序机器人发给管理员审核(失败不影响上面已发出的汇总)
+            # 网页简报:存草稿 + 用照片机器人发给管理员审核,发布后才上网页(失败不影响上面已发出的汇总)
             python telegram-bot/digest.py submit /tmp/daily/summary.txt \
-              || echo "::warning::小程序简报草稿没存上/没发出审核消息"
+              || echo "::warning::网页简报草稿没存上/没发出审核消息"
           else
             { echo "⚠️ 今天的汇总没写成(claude 出错),先发原始素材:"; head -c 3500 /tmp/daily/input.txt; } \
               | python telegram-bot/tg.py send

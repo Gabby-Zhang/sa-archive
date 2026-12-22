@@ -306,6 +306,9 @@ _pages = [
 # 操作记录页仅最终管理员可见（登录状态存在 session_state，登录后会 rerun 重建导航）
 if is_super_admin():
     _pages.append(
+        st.Page("app_pages/15_📝_每日简报.py", title=t("nav_digest"), icon="📝", url_path="daily-digest")
+    )
+    _pages.append(
         st.Page("app_pages/13_🧾_操作记录.py", title=t("nav_audit"), icon="🧾")
     )
 

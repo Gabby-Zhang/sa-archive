@@ -2,9 +2,11 @@ import streamlit as st
 import re
 import requests
 from datetime import date, timedelta
-from utils.auth import admin_sidebar
+from utils.auth import admin_sidebar, is_super_admin
 from utils.i18n import t
-from utils.database import get_supabase_admin, add_event, log_audit
+from utils.database import (get_supabase_admin, add_event, log_audit, get_schedule_overrides,
+                            save_schedule_override, clear_schedule_override)
+from utils.schedule_overrides import apply as apply_overrides, fingerprint
 from utils.eu_av import fetch_sejourne_av
 
 admin_sidebar()
@@ -88,12 +90,19 @@ def get_sejourne_db_schedule() -> list:
     except Exception:
         return []
     return [{
+        "id":          r.get("id"),
         "title":       r.get("title", ""),
         "date":        str(r.get("event_date", ""))[:10],
         "location":    r.get("location", "") or "",
         "source_url":  r.get("source_url", "") or "",
         "description": r.get("description", "") or "",
     } for r in rows if r.get("title") and r.get("event_date")]
+
+
+@st.cache_data(ttl=300, show_spinner=False)
+def _overrides() -> dict:
+    """管理员对行程的人工修正（改日期/标题、隐藏）。"""
+    return get_schedule_overrides()
 
 
 @st.cache_data(ttl=1800, show_spinner=False)
@@ -292,6 +301,74 @@ def _import_to_timeline(entry: dict):
                     st.error(f"保存失败：{_e}")
 
 
+# ── 编辑 / 删除行程（仅最终管理员）────────────────────────────────────────────
+def _delete_schedule(person: str, ev: dict):
+    """删除一条行程：schedule 表的删行；ICS/影像库的只能隐藏。两者都记修正，免得自动抽取又写回来。"""
+    if ev.get("id"):
+        get_supabase_admin().table("schedule").delete().eq("id", ev["id"]).execute()
+    day, title = ev.get("_orig") or (ev["date"], ev["title"])
+    save_schedule_override(person, day, title, hide=True)
+    log_audit("delete", "schedule", ev.get("id"), f"{person} {ev['date']} {ev['title']}")
+
+
+def _update_schedule(person: str, ev: dict, new: dict):
+    """修改一条行程。new = {date, title, location, source_url}。"""
+    day, title = ev.get("_orig") or (ev["date"], ev["title"])
+    to = {k: new[k] for k in ("date", "title", "location")}
+    old_key, new_key = fingerprint(person, day, title), fingerprint(person, new["date"], new["title"])
+    if ev.get("id"):
+        get_supabase_admin().table("schedule").update({
+            "event_date": new["date"], "title": new["title"], "location": new["location"],
+            "source_url": new["source_url"]}).eq("id", ev["id"]).execute()
+        clear_schedule_override(new_key)          # 改回曾经隐藏过的写法时，别把自己藏掉
+        if new_key != old_key:
+            save_schedule_override(person, day, title, hide=True, to=to)
+    else:
+        save_schedule_override(person, day, title, hide=False, to=to)
+    log_audit("update", "schedule", ev.get("id"),
+              f"{person} {ev['date']} {ev['title'][:60]} → {new['date']} {new['title']}")
+
+
+@st.dialog("✏️ 编辑行程")
+def _edit_schedule(person: str, ev: dict):
+    """弹窗：改日期/标题/地点，或删除。ev 用 date 字段；没有 id 的是 ICS/影像库条目。"""
+    if not is_super_admin():
+        st.error("仅最终管理员可用")
+        return
+    if not ev.get("id"):
+        st.caption("这条来自官方日历/影像库：修改只作用于档案馆和手机网页，不会动原日历。")
+    with st.form("edit_schedule_form"):
+        e_date  = st.date_input("日期", value=date.fromisoformat(ev["date"]))
+        e_title = st.text_area("标题", value=ev["title"], height=100)
+        e_loc   = st.text_input("地点", value=ev.get("location") or "")
+        e_url   = st.text_input("来源链接", value=ev.get("source_url") or "", disabled=not ev.get("id"))
+        save    = st.form_submit_button("💾 保存", use_container_width=True, type="primary")
+        sure    = st.checkbox("确认删除这条行程")
+        remove  = st.form_submit_button("🗑️ 删除", use_container_width=True)
+    if not (save or remove):
+        return
+    new_title = " ".join(e_title.split())
+    if save and not new_title:
+        st.warning("标题不能为空")
+        return
+    if remove and not sure:
+        st.warning("要删除，请先勾选「确认删除」")
+        return
+    try:
+        if save:
+            _update_schedule(person, ev, {"date": str(e_date), "title": new_title,
+                                          "location": e_loc.strip(), "source_url": e_url.strip()})
+        else:
+            _delete_schedule(person, ev)
+    except Exception as _e:
+        st.error(f"操作失败：{_e}")
+        return
+    get_attal_schedule.clear()
+    get_sejourne_db_schedule.clear()
+    _overrides.clear()
+    st.rerun()
+
+
 def _sejourne_row(ev: dict, status: str, key: str):
     """渲染一条 Séjourné 行程；管理员模式下，真实的已发生条目附「收入大事记」按钮。
 
@@ -310,11 +387,22 @@ def _sejourne_row(ev: dict, status: str, key: str):
     importable = (st.session_state.get("is_admin")
                   and status in ("past", "ongoing") and not is_predicted)
 
-    if importable:
-        _c1, _c2 = st.columns([11, 1], vertical_alignment="center")
-        with _c1:
+    editable = is_super_admin() and not ev.get("_guess")   # 本页现算的例会推测没有可改的源
+    if importable or editable:
+        _cols = st.columns([11 - editable - importable] + [1] * (editable + importable),
+                           vertical_alignment="center")
+        with _cols[0]:
             _card()
-        with _c2:
+        if editable:
+            with _cols[-1]:
+                if st.button("✏️", key=f"edit_ss_{key}", help="编辑 / 删除",
+                             use_container_width=True):
+                    _edit_schedule("Stéphane Séjourné", ev)
+    else:
+        _card()
+
+    if importable:
+        with _cols[1]:
             if st.button("⬆️", key=f"imp_ss_{key}", help="收入大事记",
                          use_container_width=True):
                 _import_to_timeline({
@@ -325,8 +413,6 @@ def _sejourne_row(ev: dict, status: str, key: str):
                     "person":     "Stéphane Séjourné",
                     "image_url":  _desc_image(desc),
                 })
-    else:
-        _card()
 
 
 # ── 欧盟委员会例会推测（类比 GA 的 [AN_AUTO]）─────────────────────────────────
@@ -381,6 +467,7 @@ def predict_college_meetings(busy_dates: set, college_dates: set = frozenset(),
             "date":        meet.isoformat(),
             "location":    loc,
             "description": "[EU_AUTO]",
+            "_guess":      True,
             "source_url":  "https://commission.europa.eu/about/organisation/college-commissioners_en",
         })
     return out
@@ -497,7 +584,10 @@ with col_s:
         if "[EU_AUTO]" in (e.get("description") or "")
         or _COLLEGE_RE.search(e.get("title") or "")
     }
-    s_events.extend(predict_college_meetings(_ics_dates, _college_dates))
+    _guesses = predict_college_meetings(_ics_dates, _college_dates)
+
+    # 人工修正放在所有去重之后套用：去重要按原条目比，否则删掉的会从另一个源冒回来
+    s_events = apply_overrides(s_events, _overrides(), person="Stéphane Séjourné") + _guesses
 
     # 实时计算 status（不依赖缓存时的日期判断）
     _today = date.today()
@@ -560,6 +650,7 @@ with col_a:
     except Exception as _e:
         st.warning(f"{t('sched_load_err')}: {_e}")
         a_events = []
+    a_events = apply_overrides(a_events, _overrides(), person="Gabriel Attal", date_key="event_date")
     today_str = date.today().isoformat()
 
     a_upcoming = [e for e in a_events if str(e.get("event_date",""))[:10] >= today_str]
@@ -569,7 +660,7 @@ with col_a:
     )
 
     def _attal_row(ev, status: str, key_prefix: str):
-        """渲染一条 Attal 行程卡片；管理员模式附带删除按钮，已发生的可收入大事记。"""
+        """渲染一条 Attal 行程卡片；管理员可把已发生的收入大事记，最终管理员可编辑/删除。"""
         ev_date_str = str(ev.get("event_date", ""))[:10]
 
         def _card():
@@ -586,7 +677,12 @@ with col_a:
         is_an_auto = "[AN_AUTO]" in (ev.get("description") or "")
         importable = status in ("past", "ongoing") and not is_an_auto
 
-        cols = st.columns([10, 1, 1] if importable else [11, 1],
+        editable = is_super_admin()
+        if not (importable or editable):
+            _card()
+            return
+
+        cols = st.columns([11 - editable - importable] + [1] * (editable + importable),
                           vertical_alignment="center")
         with cols[0]:
             _card()
@@ -602,13 +698,12 @@ with col_a:
                         "person":     "Gabriel Attal",
                         "image_url":  _desc_image(ev.get("description", "")),
                     })
-        with cols[-1]:
-            if st.button("🗑️", key=f"{key_prefix}_{ev.get('id')}",
-                         help="删除", use_container_width=True):
-                get_supabase_admin().table("schedule").delete().eq("id", ev["id"]).execute()
-                log_audit("delete", "schedule", ev["id"], ev.get("title"))
-                st.cache_data.clear()
-                st.rerun()
+        if editable:
+            with cols[-1]:
+                if st.button("✏️", key=f"{key_prefix}_{ev.get('id')}",
+                             help="编辑 / 删除", use_container_width=True):
+                    _edit_schedule("Gabriel Attal", {**ev, "date": ev_date_str,
+                                                     "title": ev.get("title") or ""})
 
     if a_upcoming:
         _section_header(f"▶ {t('sched_upcoming_hdr')} · {len(a_upcoming)}")
@@ -651,6 +746,8 @@ with col_a:
                                 "description": new_desc or "",
                                 "source_url":  new_url or "",
                             }).execute()
+                            # 之前删过同一条的话，解除隐藏
+                            clear_schedule_override(fingerprint("Gabriel Attal", new_date, new_title))
                             log_audit("insert", "schedule", None, new_title)
                             st.cache_data.clear()
                             st.success("✅ 已添加")

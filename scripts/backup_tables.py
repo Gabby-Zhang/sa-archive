@@ -22,6 +22,7 @@ db = create_client(SUPABASE_URL, SUPABASE_KEY)
 TABLES = [
     "events", "news", "schedule", "files", "images", "resources",
     "profile_items", "team_members", "event_links", "photo_alerts",
+    "daily_digest",
 ]
 
 PAGE = 1000

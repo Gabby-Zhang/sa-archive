@@ -23,6 +23,7 @@ TABLE_LABELS = {
     "schedule":      "📆 行程",
     "files":         "📁 文件",
     "profile_items": "👤 人物档案",
+    "daily_digest":  "📝 每日简报",
 }
 ACTION_LABELS = {"insert": "➕ 新增", "update": "✏️ 修改", "delete": "🗑️ 删除"}
 

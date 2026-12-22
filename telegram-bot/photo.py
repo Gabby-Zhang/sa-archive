@@ -380,17 +380,19 @@ def _digest_for(msg):
 def handle_digest(msg, row, text):
     import requests
     word = text.strip().strip("。.!！ ")
+    now = datetime.utcnow().isoformat(timespec="seconds") + "Z"
     if word in ("发布", "可以", "ok", "OK", "好"):
-        patch, done = {"status": "published", "final": row["draft"]}, "✅ 已恢复原文"
+        patch, done = {"status": "published", "final": row.get("final") or row["draft"], "published_at": now}, "✅ 已发布"
     elif word in ("不发", "不发布", "撤回", "删除"):
-        patch, done = {"status": "rejected", "final": None}, "🚫 已从网页撤下这天的简报"
-    else:
-        patch, done = {"status": "published", "final": text.strip()}, "✅ 网页已换成修改版"
-    patch["published_at"] = datetime.utcnow().isoformat(timespec="seconds") + "Z"
+        patch, done = {"status": "rejected"}, "🚫 不发(已发布的会从网页撤下)"
+    elif row.get("status") == "published":
+        patch, done = {"final": text.strip(), "published_at": now}, "✅ 网页已换成修改版"
+    else:   # 改稿只存草稿,发不发由管理员再说一句
+        patch, done = {"status": "pending", "final": text.strip()}, "💾 修改版已存、还没发布,回复「发布」就上网页"
     requests.patch(f"{sb.URL}/rest/v1/daily_digest", params={"day": f"eq.{row['day']}"}, json=patch,
                    timeout=30, headers={**sb.HDR, "Content-Type": "application/json"}).raise_for_status()
     sb.audit("update", "daily_digest", row["day"], f"简报审核 · {done}", who=WHO)
-    reply(msg, f"{done}:{row['day']}(网页几分钟后更新)")
+    reply(msg, f"{done}:{row['day']}")
 
 
 def handle_edit(msg, text):

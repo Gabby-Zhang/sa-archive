@@ -1,5 +1,6 @@
 import streamlit as st
 from supabase import create_client, Client
+from utils import schedule_overrides
 
 @st.cache_resource
 def get_supabase() -> Client:
@@ -41,6 +42,39 @@ def get_audit_log(limit=200):
                 .order("created_at", desc=True).limit(limit).execute().data) or []
     except Exception:
         return []
+
+# ── 行程人工修正(见 utils/schedule_overrides.py)────────────
+def get_schedule_overrides() -> dict:
+    """读取全部行程修正;失败返回空(照原样显示)。"""
+    try:
+        rows = (get_supabase_admin().table("profile_items").select("key,value")
+                .eq("person", schedule_overrides.PERSON).eq("section", schedule_overrides.SECTION)
+                .limit(1000).execute().data)
+        return schedule_overrides.parse(rows)
+    except Exception:
+        return {}
+
+def clear_schedule_override(key: str):
+    (get_supabase_admin().table("profile_items").delete()
+     .eq("person", schedule_overrides.PERSON).eq("section", schedule_overrides.SECTION)
+     .eq("key", key).execute())
+
+def save_schedule_override(person, day, title, hide, to=None):
+    key, value = schedule_overrides.make(person, day, title, hide, to)
+    clear_schedule_override(key)
+    get_supabase_admin().table("profile_items").insert({
+        "person": schedule_overrides.PERSON, "section": schedule_overrides.SECTION,
+        "key": key, "value": value}).execute()
+
+# ── 每日简报 ────────────────────────────────────────────
+def get_digests(limit=30):
+    """最近的每日简报(含草稿)。表不存在时抛异常,由页面提示。"""
+    return (get_supabase_admin().table("daily_digest").select("*")
+            .order("day", desc=True).limit(limit).execute().data) or []
+
+def update_digest(day: str, data: dict, detail: str):
+    get_supabase_admin().table("daily_digest").update(data).eq("day", day).execute()
+    log_audit("update", "daily_digest", day, detail)
 
 # ── 大事记 ──────────────────────────────────────────────
 def get_events(person=None, keyword=None):

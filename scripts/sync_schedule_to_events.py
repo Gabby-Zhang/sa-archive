@@ -25,6 +25,9 @@ from datetime import date, datetime, timedelta
 
 import requests
 
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from utils import schedule_overrides  # noqa: E402
+
 ICS_URL = "https://raw.githubusercontent.com/Gabby-Zhang/sejourn-calendar/main/sejourn.ics"
 PREDICTED_TAGS = ("[AN_AUTO]", "[EU_AUTO]", "[EP_MAYBE]", "[COUNCIL_AUTO]")
 SS, GA = "Stéphane Séjourné", "Gabriel Attal"
@@ -230,6 +233,11 @@ def main():
 
     # schedule 表放前面:同一件事两边都有时,优先保留(通常更具体的)Playbook/手动条目
     cands = load_schedule(since, today) + [e for e in load_ics() if since <= e["date"] <= today]
+    # 管理员在行程日历页做的修正(改日期/标题、删除);改到区间外的(比如其实还没发生)不同步
+    overrides = schedule_overrides.parse(_get_all("profile_items", {
+        "select": "key,value", "person": f"eq.{schedule_overrides.PERSON}",
+        "section": f"eq.{schedule_overrides.SECTION}"}))
+    cands = [e for e in schedule_overrides.apply(cands, overrides) if since <= e["date"] <= today]
     # 重复条目里优先留带链接的(大事记卡片能点开)
     cands.sort(key=lambda e: not e["source_url"])
     picked = []
@@ -243,6 +251,12 @@ def main():
 
     synced = {r["key"] for r in _get_all("profile_items", {
         "select": "key", "person": "eq.S&A", "section": f"eq.{SYNC_SECTION}"})}
+    # 同步过之后才被改日期/标题的行程:新写法也算同步过,别再加一条
+    for _ in range(5):   # 连续改过几次的,一环一环传下去
+        for o in overrides.values():
+            to = o.get("to")
+            if to and fingerprint(o) in synced:
+                synced.add(fingerprint({"person": o["person"], "date": to["date"], "title": to["title"]}))
     existing = _get_all("events", {"select": "date,person,title,source_url", "date": f"gte.{since}"})
 
     added = skipped = 0

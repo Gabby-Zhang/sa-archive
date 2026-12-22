@@ -8,7 +8,7 @@
   - 相册:images 表 miniapp=true、且不是「私下照片」的,按 album(#标签)分合集
   - 大事记:只收两人(person = S&A / 两人)的条目
   - 首页海报:管理员置顶的同框事件(profile_items featured_moment),没置顶取最新 S&A 事件
-  - 每日简报:daily_digest 最近 14 天,有修改版用修改版;管理员回复「不发」(status=rejected)的不上
+  - 每日简报:daily_digest 最近 14 天,有修改版用修改版;只上管理员审核发布过的(status=published)
 
 环境变量:SUPABASE_URL、SUPABASE_SERVICE_KEY。
 翻译缓存:pwa/.cache/translations.json(workflow 用 actions/cache 在 run 之间保留)。
@@ -25,6 +25,8 @@ import requests
 ROOT = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT.parent / "telegram-bot"))
 import sb          # noqa: E402
+sys.path.insert(0, str(ROOT.parent))
+from utils import schedule_overrides  # noqa: E402
 
 OUT = ROOT / "site" / "data.json"
 CACHE = ROOT / ".cache" / "translations.json"
@@ -148,6 +150,14 @@ def schedule():
                     "title": row.get("title"), "location": row.get("location"),
                     "description": row.get("description"), "source_url": row.get("source_url")})
 
+    # 管理员在行程日历页做的修正(改日期/标题、删除)
+    try:
+        raw = schedule_overrides.apply(raw, schedule_overrides.parse(sb.get_all("profile_items", {
+            "select": "key,value", "person": f"eq.{schedule_overrides.PERSON}",
+            "section": f"eq.{schedule_overrides.SECTION}"})))
+    except Exception as e:
+        print(f"⚠️ 行程修正读取失败,按原样导出:{e}")
+
     out, seen, kept = [], set(), {}
     for e in sorted(raw, key=lambda x: x.get("date") or ""):
         d, title, desc = e.get("date") or "", (e.get("title") or "").strip(), e.get("description") or ""
@@ -235,7 +245,7 @@ def digests():
     lo = (date.today() - timedelta(days=14)).isoformat()
     try:
         rows = sb.get_all("daily_digest", {"select": "day,draft,final,status", "day": f"gte.{lo}",
-                                           "status": "neq.rejected", "order": "day.desc"})
+                                           "status": "eq.published", "order": "day.desc"})
     except Exception as e:   # 多半是 daily_digest 表还没建(scripts/sql/2026-12_images_miniapp.sql)
         print(f"⚠️ 简报读取失败:{e}")
         return []
