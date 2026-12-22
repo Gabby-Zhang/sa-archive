@@ -44,7 +44,11 @@ function adminApply(d) {
       if (!list.some(x => id(x) === id(p.row))) list.push({ ...p.row });
       continue;
     }
-    if (p.moment != null) { d.moments = d.moments.filter(m => m.id !== p.moment).concat(p.row ? [p.row] : []); continue; }
+    if (p.moment != null) {      // 盖在原条目上:「相关内容」链接等这里改不到的字段要留着
+      const old = d.moments.find(m => m.id === p.moment);
+      d.moments = d.moments.filter(m => m.id !== p.moment).concat(p.row ? [{ ...old, ...p.row }] : []);
+      continue;
+    }
     if (p.pin !== undefined) { d.pinned = p.pin !== null; if (d.pinned) d.featured = { id: p.pin }; continue; }
     if (p.photos) {
       const hit = x => p.photos.includes(x.id), all = d.albums.flatMap(a => a.photos.map(ph => ({ ...ph, al: a.name })));
