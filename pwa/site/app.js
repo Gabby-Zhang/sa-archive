@@ -245,7 +245,6 @@ function me() {
       <li>如有侵权，请来信联系，核实后会尽快删除。</li>
       <li>本网页不收集个人信息。开启提醒时，只保存浏览器生成的推送地址和你勾选的类型，关闭后即删除。</li></ol></div>
     ${adminBox()}
-    <button class="reload" id="reload">↻ 刷新到最新</button>
     <p class="foot">数据更新于 ${esc((DATA.generated_at || "").replace("T", " ").replace("+00:00", " UTC"))}</p>`;
 }
 
@@ -271,7 +270,6 @@ document.addEventListener("click", ev => {
     pushDo(() => pushOn(topics));
   }
   if (ev.target.id === "push-off") pushDo(pushOff);
-  if (ev.target.id === "reload") { ev.target.disabled = true; ev.target.textContent = "正在刷新…"; location.reload(); }
   const ph = ev.target.closest(".photos [data-i]");
   if (ph) openLB(+ph.dataset.i);
 });
@@ -306,15 +304,16 @@ let bootVer = null;   // 本次打开时的代码版本
 function load() {
   return fetch("data.json", { cache: "no-cache" }).then(r => r.json()).then(d => {
     bootVer = bootVer || d.app_ver;
-    if (d.app_ver && d.app_ver !== bootVer && !busy()) { location.reload(); return; }
-    if (DATA && DATA.generated_at === d.generated_at) return;
+    if (d.app_ver && d.app_ver !== bootVer && !busy()) { location.reload(); return "正在换新版…"; }
+    if (DATA && DATA.generated_at === d.generated_at) return "已是最新";
     const y = DATA ? window.scrollY : 0;   // 后台刷新时别把正在看的位置弹回顶部
     DATA = d;
     adminApply(d);
     render();
     window.scrollTo(0, y);
     pushSync();
-  }).catch(() => { if (!DATA) $("#view").innerHTML = `<p class="empty">加载失败，请检查网络后刷新</p>`; });
+    return "已更新";
+  }).catch(() => { if (!DATA) $("#view").innerHTML = `<p class="empty">加载失败，请检查网络后刷新</p>`; return "没有网络，稍后再试"; });
 }
 // 正在看大图、填表单时不打断,下次切回来再更新
 const busy = () => !$("#lb").hidden || $("#admin-dlg").open || pushBusy || /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName);
@@ -323,6 +322,39 @@ adminCheck();
 // 装到桌面的 PWA 从后台切回来不会重新加载页面,不主动拉一次就一直停在旧数据(看照片/视频时不打断)
 document.addEventListener("visibilitychange", () => { if (!document.hidden && $("#lb").hidden) load(); });
 render();
+
+// ── 下拉更新 ──
+// 只在从桌面图标打开时启用:浏览器里自带下拉刷新,iPhone 桌面版没有
+if (STANDALONE) {
+  document.documentElement.classList.add("ptr-on");   // 关掉安卓自带的,免得刷两次
+  const el = $("#ptr"), NEED = 70;
+  let y0 = null, x0 = 0, dist = 0, loading = false;
+  const show = (d, text) => { el.style.transform = `translate(-50%, ${d}px)`; el.style.opacity = d ? 1 : 0; if (text) el.textContent = text; };
+  const reset = () => { y0 = null; dist = 0; el.classList.remove("drag"); };
+  addEventListener("touchstart", e => {
+    if (loading || e.touches.length !== 1 || window.scrollY > 0 || busy() || e.target.closest("dialog, .lightbox")) return;
+    y0 = e.touches[0].clientY; x0 = e.touches[0].clientX; dist = 0;
+  }, { passive: true });
+  addEventListener("touchmove", e => {
+    if (y0 === null) return;
+    const dy = e.touches[0].clientY - y0;
+    if (window.scrollY > 0 || e.touches.length !== 1 || (!dist && Math.abs(e.touches[0].clientX - x0) > Math.abs(dy))) { reset(); show(0); return; }   // 横划、双指不算
+    dist = Math.max(0, dy);
+    el.classList.add("drag");
+    show(Math.min(dist * .5, 56), dist >= NEED ? "松开更新" : "下拉更新");
+  }, { passive: true });
+  addEventListener("touchcancel", () => { if (y0 !== null) { reset(); show(0); } });
+  addEventListener("touchend", async () => {
+    if (y0 === null) return;
+    const go = dist >= NEED;
+    reset();
+    if (!go) { show(0); return; }
+    loading = true;
+    show(44, "更新中…");
+    show(44, await load());
+    setTimeout(() => { show(0); loading = false; }, 900);
+  });
+}
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.register("sw.js");
   navigator.serviceWorker.addEventListener("message", e => { if (e.data && e.data.go) location.hash = e.data.go; });
