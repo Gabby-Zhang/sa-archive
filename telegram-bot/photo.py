@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 照片机器人(第二个 Telegram 机器人,只收照片):把扒到的照片发过去 → 存进图库 `images`,
-并标记 `miniapp = true`,手机网页(PWA)相册每 30 分钟同步一次。和行程截图机器人(run_ci.sh)分开,
+并标记 `miniapp = true`,存完自动触发 pwa_deploy.yml,手机网页(PWA)相册几分钟内更新。和行程截图机器人(run_ci.sh)分开,
 不经 claude:说明文字按固定规则解析,几秒钟就好。
 
 workflow telegram_photo.yml(repository_dispatch type telegram_photo)调用:
@@ -316,7 +316,7 @@ def handle_digest(msg, row, text):
     requests.patch(f"{sb.URL}/rest/v1/daily_digest", params={"day": f"eq.{row['day']}"}, json=patch,
                    timeout=30, headers={**sb.HDR, "Content-Type": "application/json"}).raise_for_status()
     sb.audit("update", "daily_digest", row["day"], f"简报审核 · {done}", who=WHO)
-    reply(msg, f"{done}:{row['day']}(网页最多 30 分钟后更新)")
+    reply(msg, f"{done}:{row['day']}(网页几分钟后更新)")
 
 
 def handle_edit(msg, text):

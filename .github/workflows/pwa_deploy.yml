@@ -3,11 +3,15 @@ name: PWA build & deploy
 # 手机网页「S&A 档案馆」(PWA):pwa/build_data.py 从 Supabase + sejourn.ics 导出可公开的数据 → pwa/site/data.json,
 # 连同静态页面一起部署到 Cloudflare Pages(免费)。导什么、不导什么见 build_data.py 顶部说明。
 # 触发:cron-job.org 每 30 分钟打 workflow_dispatch(GH 自带 schedule 只作兜底);改了 pwa/ 推到 main 也会跑。
-# 照片机器人收图后,最多等 30 分钟网页就能看到。
+# 照片机器人每处理完一条(收图/改说明/撤回/改简报)也会经 workflow_run 触发一次,几分钟内网页就更新;
+# 一次发一组图会触发很多次,靠下面的 concurrency 合并(排队的只留最后一个,那次会带上全部照片)。
 # 需要 Actions secrets:CLOUDFLARE_API_TOKEN(Pages 编辑权限)、CLOUDFLARE_ACCOUNT_ID;缺了只生成不部署。
 
 on:
   workflow_dispatch:
+  workflow_run:
+    workflows: ["Telegram photo ingest"]
+    types: [completed]
   schedule:
     - cron: "17 */3 * * *"
   push:
@@ -20,6 +24,7 @@ concurrency:
 
 jobs:
   deploy:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
