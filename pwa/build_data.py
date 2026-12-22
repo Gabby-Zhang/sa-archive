@@ -6,7 +6,7 @@
   - 行程:过去 30 天 ~ 未来 60 天的真实行程(跳过 [AN_AUTO]/[EU_AUTO]/[EP_MAYBE]/[COUNCIL_AUTO] 推测条目);
     标题机翻成中文、国名换国旗(网页不受小程序审核约束,涉华条目照常上)
   - 相册:images 表 miniapp=true、且不是「私下照片」的,按 album(#标签)分合集
-  - 大事记:只收两人(person = S&A / 两人)的条目
+  - 大事记:只收两人(person = S&A / 两人)的条目,连同「相关内容」链接(event_links,不含上传的 PDF 附件)
   - 首页海报:管理员置顶的同框事件(profile_items featured_moment),没置顶取最新 S&A 事件
   - 每日简报:daily_digest 最近 14 天,有修改版用修改版;只上 status=published(默认自动发布,管理员撤下的不上)
 
@@ -238,7 +238,25 @@ def albums():
 
 
 # ── 大事记 / 首页海报 ───────────────────────────────────────
+def event_links():
+    """大事记的「📎 相关内容」:{event_id(字符串): [{t, src, url}]}。上传的 PDF 附件不公开,跳过。"""
+    try:
+        rows = sb.get_all("event_links", {"select": "id,event_id,title,url,type,source", "order": "created_at,id"})
+    except Exception as e:   # 链接读不到不影响大事记本身
+        print(f"⚠️ 相关内容读取失败:{e}")
+        return {}
+    out = {}
+    for r in rows:
+        url = (r.get("url") or "").strip()
+        if not re.match(r"https?://", url, re.I) or "文件附件" in (r.get("type") or ""):
+            continue
+        out.setdefault(str(r.get("event_id")), []).append(
+            {"t": (r.get("title") or "").strip(), "src": (r.get("source") or "").strip(), "url": url})
+    return out
+
+
 def moments():
+    links = event_links()
     rows = sb.get_all("events", {"select": "id,date,person,title,note,tag,image_url,source_url",
                                  "person": "in.(\"S&A\",\"两人\")", "order": "date.desc"})
     out = []
@@ -248,7 +266,8 @@ def moments():
         out.append({"id": r["id"], "date": str(r["date"])[:10], "title": r["title"],
                     "note": (r.get("note") or ""),
                     "tag": (r.get("tag") or "").split(" · ")[0].strip(),
-                    "img": img_url(r.get("image_url")), "url": r.get("source_url") or ""})
+                    "img": img_url(r.get("image_url")), "url": r.get("source_url") or "",
+                    **({"links": links[str(r["id"])]} if str(r["id"]) in links else {})})
     return out
 
 

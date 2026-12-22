@@ -199,6 +199,7 @@ function events() {
       <div class="tl-title">${m.url ? `<a href="${esc(m.url)}" target="_blank" rel="noopener">${esc(m.title)}</a>` : esc(m.title)}</div>
       ${m.note ? `<div class="tl-note">${esc(m.note)}</div>` : ""}
       ${m.img ? `<img class="tl-img" src="${esc(m.img)}" loading="lazy" alt="" onerror="this.remove()">` : ""}
+      ${(m.links || []).map(l => `<a class="tl-link" href="${esc(l.url)}" target="_blank" rel="noopener">${l.src ? `<small>${esc(l.src)}</small>` : ""}${esc(l.t || (l.src ? "" : "相关链接"))} ›</a>`).join("")}
     </div></div>`).join("")}</div></section>`).join("");
 }
 
