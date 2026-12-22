@@ -1,4 +1,4 @@
-"""每日简报审核:telegram_daily 每晚存草稿,最终管理员在这里删改,点「发布」才会上手机网页。"""
+"""每日简报修改:telegram_daily 每晚自动发布到手机网页,最终管理员发现错了在这里删行、改字或撤下。"""
 from datetime import date, datetime, timezone
 
 import streamlit as st
@@ -8,13 +8,13 @@ from utils.database import get_digests, update_digest
 admin_sidebar()
 
 st.title("📝 每日简报")
-st.caption("每晚自动写好草稿，你看过、改过，点「发布」才会出现在手机网页（最多约 30 分钟后更新）")
+st.caption("每晚写好后自动上手机网页。发现有错，在这里删行、改字或撤下（网页最多约 30 分钟后更新）")
 
 if not is_super_admin():
     st.warning("🔒 此页面仅最终管理员可见。")
     st.stop()
 
-STATUS = {"pending": "🕓 待审核", "published": "✅ 已发布", "rejected": "🚫 不发"}
+STATUS = {"pending": "🕓 草稿", "published": "✅ 已发布", "rejected": "🚫 已撤下"}
 
 try:
     rows = get_digests()
@@ -61,7 +61,7 @@ st.markdown(f"**状态：{STATUS.get(status, status)}**"
 
 # ── 快速删行:勾掉有错的几行就行 ──
 lines = text.split("\n")
-with st.expander("✂️ 只想删几行？勾选后删除", expanded=not published):
+with st.expander("✂️ 只想删几行？勾选后删除", expanded=True):
     # key 带内容哈希:删完之后行号变了,旧的勾选不能落到别的行上
     drop = {i for i, ln in enumerate(lines) if ln.strip()
             and st.checkbox(ln.strip().replace("[", "\\["), key=f"dg_{day}_{hash(text)}_{i}")}

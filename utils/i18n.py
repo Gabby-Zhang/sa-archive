@@ -23,7 +23,7 @@ _S = {
     "nav_gallery":      {"zh": "图库",                    "en": "Gallery"},
     "nav_files":        {"zh": "文件存档",                "en": "File Archive"},
     "nav_audit":        {"zh": "操作记录",                "en": "Audit Log"},
-    "nav_digest":       {"zh": "每日简报审核",            "en": "Daily Digest"},
+    "nav_digest":       {"zh": "每日简报",            "en": "Daily Digest"},
     "nav_missions":     {"zh": "塞若内行程汇总",          "en": "Séjourné Missions"},
 
     # ── Common ────────────────────────────────────────────

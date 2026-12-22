@@ -18,7 +18,7 @@ workflow telegram_photo.yml(repository_dispatch type telegram_photo)调用:
       剩下的文字当图片说明
     一组图只有一张带说明时,整组都按这条说明存。
   · 认不出人物 → 先存为「待定」,机器人会提醒;**回复那张照片**补一句(如「老塔 ins」)就改好,整组一起改。
-  · 每日简报审核:回复照片机器人发来的简报,「发布」/ 修改后的全文 / 「不发」(草稿由 digest.py 发出)。
+  · 每日简报修改:回复照片机器人发来的简报,修改后的全文 / 「不发」撤下 / 「发布」重新上(由 digest.py 自动发布)。
   · 回复某张照片发「撤回」→ 删掉这张;「撤回 整组」→ 删掉整组;不回复直接发「撤回」→ 删最近一张。
   · 视频也收(≤20MB,Telegram 机器人的下载上限):压成 720p 再存,封面图进 drive_url、视频进 video_url;
     回复里报 Storage 已用容量,超过上限(GALLERY_LIMIT_MB,默认 1000)的 90% 就拒收视频,给照片留空间。
@@ -391,7 +391,7 @@ def handle_digest(msg, row, text):
         patch, done = {"status": "pending", "final": text.strip()}, "💾 修改版已存、还没发布,回复「发布」就上网页"
     requests.patch(f"{sb.URL}/rest/v1/daily_digest", params={"day": f"eq.{row['day']}"}, json=patch,
                    timeout=30, headers={**sb.HDR, "Content-Type": "application/json"}).raise_for_status()
-    sb.audit("update", "daily_digest", row["day"], f"简报审核 · {done}", who=WHO)
+    sb.audit("update", "daily_digest", row["day"], f"简报修改 · {done}", who=WHO)
     reply(msg, f"{done}:{row['day']}")
 
 

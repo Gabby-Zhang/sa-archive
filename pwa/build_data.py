@@ -8,7 +8,7 @@
   - 相册:images 表 miniapp=true、且不是「私下照片」的,按 album(#标签)分合集
   - 大事记:只收两人(person = S&A / 两人)的条目
   - 首页海报:管理员置顶的同框事件(profile_items featured_moment),没置顶取最新 S&A 事件
-  - 每日简报:daily_digest 最近 14 天,有修改版用修改版;只上管理员审核发布过的(status=published)
+  - 每日简报:daily_digest 最近 14 天,有修改版用修改版;只上 status=published(默认自动发布,管理员撤下的不上)
 
 环境变量:SUPABASE_URL、SUPABASE_SERVICE_KEY。
 翻译缓存:pwa/.cache/translations.json(workflow 用 actions/cache 在 run 之间保留)。
