@@ -27,6 +27,7 @@ sys.path.insert(0, str(ROOT.parent / "telegram-bot"))
 import sb          # noqa: E402
 sys.path.insert(0, str(ROOT.parent))
 from utils import schedule_overrides  # noqa: E402
+import visitor_push  # noqa: E402
 
 OUT = ROOT / "site" / "data.json"
 CACHE = ROOT / ".cache" / "translations.json"
@@ -260,7 +261,7 @@ def main():
     ms = moments()
     data = {"generated_at": datetime.now(timezone.utc).isoformat(timespec="minutes"),
             "featured": featured(ms), "schedule": schedule(), "albums": albums(), "moments": ms,
-            "digests": digests()}
+            "digests": digests(), "push_key": visitor_push.public_key()}
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), "utf-8")
     CACHE.parent.mkdir(parents=True, exist_ok=True)

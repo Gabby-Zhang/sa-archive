@@ -19,13 +19,22 @@
 - **每日简报**：首页显示最新一份，「往期 ›」能看最近 14 天。写好后自动发布，有错在后台「📝 每日简报」页(或照片机器人里)删改、撤下，见 `telegram-bot/README.md`。
 - 网页不受小程序审核约束，所以涉华内容照常放；国名就写正常名字（不换国旗 emoji）。
 
+## 访客提醒(Web Push)
+
+访客在「我的 → 🔔 提醒」自己开启、勾选：两人有新动态 / 节目开始前 / 每日简报。发送逻辑和规则见 `visitor_push.py` 顶部说明。
+
+- 第一次用：在 Supabase SQL Editor 跑一次 `scripts/sql/2026-12_push.sql`，再手动跑一次「PWA build & deploy」。密钥和 Cloudflare 变量都自动生成、写入。没建表时网页不显示开关，其它照常。
+- 开播提醒只认**标题里写了时间**的行程(`18h`、`8h30`、`20:15`，巴黎时间)。
+- iPhone 要 iOS 16.4 以上，且必须从主屏幕图标打开；安卓靠谷歌推送服务，国内手机多半收不到。
+- `push_config` 里是签名私钥：别加进备份，也别删；删了所有访客都要重新开启。
+
 ## 第一次部署(Cloudflare，免费)
 
 1. 登录 Cloudflare 后台。右上角头像 → My Profile → **API Tokens** → Create Token → 选模板「**Edit Cloudflare Workers**」，或者自定义一个只给 **Account · Cloudflare Pages · Edit** 权限的 token。
 2. 在后台首页右侧(或者任一域名的概览页)复制 **Account ID**。
 3. GitHub 仓库 → Settings → Secrets and variables → Actions，新增两个 secret：`CLOUDFLARE_API_TOKEN` 和 `CLOUDFLARE_ACCOUNT_ID`。
 4. 把分支合并到 main，然后在 Actions 里手动跑一次「PWA build & deploy」。第一次会自动建 Pages 项目 `sa-archive`，网址一般是 **https://sa-archive.pages.dev**(`pages.dev` 子域名全球唯一，若已被别人占用，Cloudflare 会自动加一段后缀，以部署日志里打印的网址为准)。
-5. 在 cron-job.org 加一条每 30 分钟的任务，打这个 workflow 的 `workflow_dispatch`，body 填 `{"ref":"main"}`，做法跟其它任务一样。
+5. 不用另配定时：它跟在「Telegram realtime push」(每 30 分钟)后面自动跑。
 
 国内能不能打开：`pages.dev` 在国内时好时坏。如果太慢，可以买一个自己的域名绑到这个 Pages 项目上，大约 10 美元一年，会稳一些。
 

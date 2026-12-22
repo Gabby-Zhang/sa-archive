@@ -2,7 +2,8 @@ name: PWA build & deploy
 
 # 手机网页「S&A 档案馆」(PWA):pwa/build_data.py 从 Supabase + sejourn.ics 导出可公开的数据 → pwa/site/data.json,
 # 连同静态页面一起部署到 Cloudflare Pages(免费)。导什么、不导什么见 build_data.py 顶部说明。
-# 触发:cron-job.org 每 30 分钟打 workflow_dispatch(GH 自带 schedule 只作兜底);改了 pwa/ 推到 main 也会跑。
+# 触发:跟在 Telegram realtime push(cron-job.org 每 30 分钟准点打)和每日汇总后面跑,不用另配定时;
+# GH 自带 schedule 只作兜底;改了 pwa/ 推到 main 也会跑。部署完发访客提醒(pwa/visitor_push.py)。
 # 照片机器人每处理完一条(收图/改说明/撤回/改简报)也会经 workflow_run 触发一次,几分钟内网页就更新;
 # 一次发一组图会触发很多次,靠下面的 concurrency 合并(排队的只留最后一个,那次会带上全部照片)。
 # 需要 Actions secrets:CLOUDFLARE_API_TOKEN(Pages 编辑权限)、CLOUDFLARE_ACCOUNT_ID;缺了只生成不部署。
@@ -10,7 +11,7 @@ name: PWA build & deploy
 on:
   workflow_dispatch:
   workflow_run:
-    workflows: ["Telegram photo ingest"]
+    workflows: ["Telegram photo ingest", "Telegram realtime push", "Telegram daily summary"]
     types: [completed]
   schedule:
     - cron: "17 */3 * * *"
@@ -24,7 +25,7 @@ concurrency:
 
 jobs:
   deploy:
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion != 'cancelled'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:
@@ -37,7 +38,7 @@ jobs:
           python-version: "3.11"
 
       - name: Install Python deps
-        run: pip install requests
+        run: pip install requests pywebpush
 
       - name: Restore translation cache
         uses: actions/cache/restore@v4
@@ -61,7 +62,10 @@ jobs:
           key: pwa-tr-${{ github.run_id }}
 
       - name: Deploy to Cloudflare Pages
+        id: deploy
         env:
+          SUPABASE_URL:         ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
           CLOUDFLARE_API_TOKEN:  ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
@@ -71,4 +75,21 @@ jobs:
           fi
           # 第一次部署前项目还不存在,先建(已存在会报错,忽略)
           npx --yes wrangler@3 pages project create "$PAGES_PROJECT" --production-branch main >/dev/null 2>&1 || true
-          npx --yes wrangler@3 pages deploy pwa/site --project-name "$PAGES_PROJECT" --branch main --commit-dirty=true
+          # /api/push(访客开关提醒)要用的两个变量;只在推代码/手动运行时写,换了 key 手动跑一次即可
+          if [ "$GITHUB_EVENT_NAME" = push ] || [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            for name in SUPABASE_URL SUPABASE_SERVICE_KEY; do
+              printf '%s' "${!name}" | npx --yes wrangler@3 pages secret put "$name" --project-name "$PAGES_PROJECT" \
+                || echo "::warning::Pages 变量 $name 没写上,访客可能开不了提醒"
+            done
+          fi
+          # 在 pwa/ 里跑:wrangler 从当前目录的 functions/ 取接口代码
+          cd pwa
+          npx --yes wrangler@3 pages deploy site --project-name "$PAGES_PROJECT" --branch main --commit-dirty=true
+          echo "deployed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Send visitor notifications
+        if: steps.deploy.outputs.deployed == 'true'
+        env:
+          SUPABASE_URL:         ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+        run: python3 pwa/visitor_push.py

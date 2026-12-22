@@ -142,12 +142,93 @@ function digest() {
     + `<p class="foot">简报根据当天公开报道和行程整理，仅供参考。</p>`;
 }
 
+// ── 访客提醒 ──
+const TOPICS = { sa: "两人有新动态", start: "节目 / 活动开始前（约 15–45 分钟）", digest: "每日简报" };
+const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const STANDALONE = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+let pushMsg = "", pushBusy = false;
+function savedTopics() { try { return JSON.parse(localStorage.getItem("push")); } catch { return null; } }
+function saveTopics(t) { try { t ? localStorage.setItem("push", JSON.stringify(t)) : localStorage.removeItem("push"); } catch { /* 隐私模式 */ } }
+
+function pushHTML() {
+  if (!DATA.push_key) return "";
+  let inner;
+  if (!("serviceWorker" in navigator && "PushManager" in window && "Notification" in window))
+    inner = IOS && !STANDALONE ? "iPhone 要先把本页添加到主屏幕（见下方说明，需 iOS 16.4 以上），再从桌面图标打开，这里就会出现开关。"
+      : "这个浏览器不支持提醒。安卓请用 Chrome 或三星浏览器打开。";
+  else if (Notification.permission === "denied")
+    inner = "通知权限被关掉了。请到手机设置里允许本应用（或浏览器）发送通知，再回来开启。";
+  else {
+    const on = Notification.permission === "granted" && savedTopics(), pick = on || Object.keys(TOPICS);
+    inner = Object.entries(TOPICS).map(([k, v]) =>
+      `<label><input type="checkbox" name="topic" value="${k}" ${pick.includes(k) ? "checked" : ""}> ${v}</label>`).join("")
+      + `<div class="btns"><button id="push-on" ${pushBusy ? "disabled" : ""}>${on ? "保存选择" : "开启提醒"}</button>
+        ${on ? `<button id="push-off" class="ghost" ${pushBusy ? "disabled" : ""}>关闭提醒</button>` : ""}</div>`;
+  }
+  return `<div class="box install push"><h3>🔔 提醒</h3>${inner}${pushMsg ? `<p class="msg">${esc(pushMsg)}</p>` : ""}</div>`;
+}
+
+const pushApi = (method, body) => fetch("/api/push", { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
+  .then(r => { if (!r.ok) throw new Error("HTTP " + r.status); });
+const keyBytes = s => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
+
+async function subscribe(topics) {
+  const reg = await navigator.serviceWorker.ready;
+  const key = keyBytes(DATA.push_key);
+  let sub = await reg.pushManager.getSubscription();
+  // 密钥换过的旧订阅收不到,退掉重订
+  if (sub && sub.options.applicationServerKey && String(new Uint8Array(sub.options.applicationServerKey)) !== String(key)) {
+    await sub.unsubscribe();
+    sub = null;
+  }
+  sub = sub || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+  await pushApi("POST", { ...sub.toJSON(), topics });
+}
+
+async function pushOn(topics) {
+  if (!topics.length) return "至少勾选一种提醒；不想收了请点「关闭提醒」。";
+  if (await Notification.requestPermission() !== "granted") return "没有得到通知权限，提醒未开启。";
+  await subscribe(topics);
+  saveTopics(topics);
+  return "已保存，有新内容会提醒你。";
+}
+
+async function pushOff() {
+  const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription();
+  if (sub) {
+    await pushApi("DELETE", { endpoint: sub.endpoint }).catch(() => {});   // 删不掉也没关系:退订后发送时会自动清理
+    await sub.unsubscribe();
+  }
+  saveTopics(null);
+  return "提醒已关闭。";
+}
+
+async function pushDo(job) {
+  if (pushBusy) return;
+  pushBusy = true;
+  document.querySelectorAll(".push button").forEach(b => (b.disabled = true));
+  try { pushMsg = await job(); } catch (e) { console.error(e); pushMsg = "没有成功，请检查网络后再试一次。"; }
+  pushBusy = false;
+  const box = $(".push");
+  if (box) box.outerHTML = pushHTML();
+}
+
+// 浏览器偶尔会自己换推送地址,每次打开时重新登记一遍
+let pushSynced = false;
+function pushSync() {
+  const t = savedTopics();
+  if (pushSynced || !DATA.push_key || !t || !("Notification" in window) || Notification.permission !== "granted") return;
+  pushSynced = true;
+  subscribe(t).catch(e => console.warn("提醒登记失败", e));
+}
+
 // ── 我的 ──
 function me() {
   const otd = onThisDay();
   return `<section class="sec"><div class="sec-head"><h2>那年今日</h2></div><div class="box">
       ${otd.length ? otd.map(m => `<div class="item"><div class="day">${m.date.slice(0, 4)}</div><div class="bar bg-sa"></div><div class="body">${esc(m.title)}</div></div>`).join("")
         : `<p class="empty">这一天还没有两人的记录</p>`}</div></section>
+    ${pushHTML()}
     <div class="box install"><h3>添加到主屏幕</h3>
       iPhone：用 Safari 打开 → 点底部「分享」→「添加到主屏幕」。<br>
       安卓：用 Chrome 打开 → 右上角菜单 →「添加到主屏幕」或「安装应用」。<br>
@@ -158,7 +239,7 @@ function me() {
       <li>日程、图片和记录都整理自公开渠道，图片来源见标注或水印。</li>
       <li>公开日程可能临时变动，请以官方发布为准。</li>
       <li>如有侵权，请来信联系，核实后会尽快删除。</li>
-      <li>本网页不收集个人信息。</li></ol></div>
+      <li>本网页不收集个人信息。开启提醒时，只保存浏览器生成的推送地址和你勾选的类型，关闭后即删除。</li></ol></div>
     <p class="foot">数据更新于 ${esc((DATA.generated_at || "").replace("T", " ").replace("+00:00", " UTC"))}</p>`;
 }
 
@@ -179,6 +260,11 @@ function render() {
 document.addEventListener("click", ev => {
   const w = ev.target.closest("[data-who]");
   if (w) { schedWho = w.dataset.who; render(); return; }
+  if (ev.target.id === "push-on") {
+    const topics = [...document.querySelectorAll(".push input:checked")].map(i => i.value);
+    pushDo(() => pushOn(topics));
+  }
+  if (ev.target.id === "push-off") pushDo(pushOff);
   const ph = ev.target.closest(".photos [data-i]");
   if (ph) openLB(+ph.dataset.i);
 });
@@ -216,10 +302,14 @@ function load() {
     DATA = d;
     render();
     window.scrollTo(0, y);
+    pushSync();
   }).catch(() => { if (!DATA) $("#view").innerHTML = `<p class="empty">加载失败，请检查网络后刷新</p>`; });
 }
 load();
 // 装到桌面的 PWA 从后台切回来不会重新加载页面,不主动拉一次就一直停在旧数据(看照片/视频时不打断)
 document.addEventListener("visibilitychange", () => { if (!document.hidden && $("#lb").hidden) load(); });
 render();
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("sw.js");
+  navigator.serviceWorker.addEventListener("message", e => { if (e.data && e.data.go) location.hash = e.data.go; });
+}

@@ -51,6 +51,31 @@ self.addEventListener("fetch", e => {
   }
 });
 
+// ── 访客提醒(visitor_push.py 发出)──
+self.addEventListener("push", e => {
+  let d = {};
+  try { d = e.data.json(); } catch { /* 内容坏了也得弹一条,否则 iOS 会取消授权 */ }
+  e.waitUntil(self.registration.showNotification(d.title || "S&A 档案馆", {
+    body: d.body || "有新内容", tag: d.tag, icon: "icons/icon-192.png", badge: "icons/icon-192.png",
+    data: { url: d.url || "#home" } }));
+});
+
+self.addEventListener("notificationclick", e => {
+  e.notification.close();
+  const url = new URL(e.notification.data.url, self.registration.scope);
+  e.waitUntil((async () => {
+    if (url.origin === location.origin) {
+      const [win] = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      if (win) {
+        await win.focus();
+        win.postMessage({ go: url.hash });
+        return;
+      }
+    }
+    await self.clients.openWindow(url.href);
+  })());
+});
+
 async function trim(cache, max) {
   const keys = await cache.keys();
   for (let i = 0; i < keys.length - max; i++) await cache.delete(keys[i]);
