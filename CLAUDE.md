@@ -176,6 +176,7 @@ pip install -r requirements.txt
 - **完整更新流程、统计口径、用户偏好见 skill `.claude/skills/sejourne-missions/SKILL.md`**;对日历用 `scripts/missions_calendar_check.py`
 - 侧边栏名「塞若内行程汇总」,挂在「行程日历」下当子项:`st.Page(..., url_path="sejourne-missions")` + app.py 里按 `a[href$="/sejourne-missions"]` 缩进的 CSS(改 url_path 要同步改 CSS)
 - **改了 `utils/` 里的模块(如 `i18n.py`)后,Streamlit Cloud 自动重部署常不重载已导入的模块**,表现为导航显示成原始 key(`nav_missions`)——去后台 Reboot app
+- **手机网页也有这一页(2026-12-22 加)**:PWA「行程」顶部卡片 → `#missions`(用户要求不占底部 tab),代码 `pwa/site/missions.js`,与本页各写一份(SVG,不用 plotly),改口径/样式两边同步;数据和坐标同源,更新报销表合并到 main 后自动重新部署
 - 数据 = 欧委会公布的 SS 出差报销表(他委员主页 Transparency → Missions,xlsx,每两个月更新、每份都是上任以来全量),经 `scripts/missions_to_json.py <xlsx>` 转成 **`data/sejourne_missions.json`**(进 git,不入 Supabase)。页面只读这个 JSON,地图用 plotly `Scattergeo`(无需地图 token)
 - 脚本**幂等、按出发日期合并**:手写字段 `paris`/`other`(中文摘要)、`calp`(日历确认的巴黎日期)、`note`、`stops_fixed=true` 的路线修正,重跑都保留;只刷新费用等官方字段。新条目的 `other` 先放法语原文并标 `fr=true`,**中文摘要要手动补**
 - 城市坐标和中文名在 `utils/missions.py` 的 `CITIES`;新报销表出现没见过的地名,脚本直接报错,先补坐标再跑

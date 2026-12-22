@@ -8,4 +8,5 @@ backup/
 
 # PWA:CI 里生成,不进 git
 pwa/site/data.json
+pwa/site/missions.json
 pwa/.cache/
