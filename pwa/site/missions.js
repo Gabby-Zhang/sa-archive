@@ -24,7 +24,7 @@ function misPeriods() {
 
 // 手机竖屏窄,这几个国名在网页版的位置会叠在一起,挪开(纬度, 经度)
 const LABEL_FIX = { Portugal: [41.6, -8.6], Spain: [38.6, -2.6], Netherlands: [53.4, 5.8], Belgium: [51.5, .4], Germany: [51.6, 11.2],
-  Slovakia: [49.3, 21.5], Czechia: [50.3, 15.2], Switzerland: [47.0, 7.4], Hungary: [46.2, 19.6], Austria: [47.6, 14.8] };
+  Slovakia: [49.3, 21.5], Czechia: [50.3, 15.2], Switzerland: [47.0, 7.4], Hungary: [46.4, 19.0], Romania: [45.4, 26.2], Austria: [47.6, 14.8] };
 
 const cityZh = c => MIS.cities[c][0];
 
