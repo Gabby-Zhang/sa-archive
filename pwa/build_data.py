@@ -34,7 +34,7 @@ sys.path.insert(0, str(ROOT.parent / "telegram-bot"))
 import sb          # noqa: E402
 sys.path.insert(0, str(ROOT.parent))
 import visitor_push  # noqa: E402
-from utils import missions as mis, news_deleted, schedule_overrides  # noqa: E402
+from utils import missions as mis, news_deleted, news_overrides, schedule_overrides  # noqa: E402
 
 OUT = ROOT / "site" / "data.json"
 CACHE = ROOT / ".cache" / "translations.json"
@@ -223,7 +223,7 @@ def albums():
             continue
         name = (r.get("album") or "").strip() or f"{str(r.get('date') or '')[:7]} 零散"
         groups.setdefault(name, []).append({
-            "url": img_url(r["drive_url"]), "title": (r.get("title") or ""),
+            "id": r["id"], "url": img_url(r["drive_url"]), "title": (r.get("title") or ""),
             "date": str(r.get("date") or "")[:10], "credit": r.get("credit") or "",
             "p": who(r.get("person")), **({"video": r["video_url"]} if r.get("video_url") else {})})
     out = []
@@ -253,6 +253,7 @@ def moments():
 
 
 def featured(ms):
+    """返回 (首页海报那条, 是不是管理员置顶的)。"""
     fid = None
     try:
         rows = sb.get_all("profile_items", {"select": "value", "person": "eq.S&A",
@@ -261,7 +262,8 @@ def featured(ms):
             fid = int(rows[0]["value"])
     except Exception as e:
         print(f"⚠️ 置顶读取失败:{e}")
-    return next((m for m in ms if m["id"] == fid), None) or (ms[0] if ms else None)
+    pinned = next((m for m in ms if m["id"] == fid), None)
+    return pinned or (ms[0] if ms else None), bool(pinned)
 
 
 # ── 每日简报 ──────────────────────────────────────────────
@@ -281,7 +283,7 @@ def digests():
 NEWS_DAYS = {"ga": 7, "ss": 30, "sa": 30}
 NEWS_MAX = {"ga": 150, "ss": 200, "sa": 100}
 SS_MENTION_DAYS = 7      # 标题里没有塞若内名字、只在正文提到的,只留这么多天
-_SS_NAME = re.compile(r"s[ée]journ|сежурн|σεζουρν", re.I)
+_SS_NAME = re.compile(r"s[ée]journ|сежурн|σεζουρν|塞若内|塞茹尔内", re.I)
 
 # 同一家媒体去掉域名后缀还对不上的写法
 _OUTLET_ALIAS = {"bfmtv": "bfm", "francetvinfo": "franceinfo", "lcpassembleenationale": "lcp", "tf1info": "tf1"}
@@ -325,12 +327,13 @@ def news():
         rows = sb.get_all("news", {"select": "id,title,url,source,person,category,published_at",
                                    "published_at": f"gte.{since}", "order": "published_at.desc,id.desc"})
         deleted = news_deleted.parse(sb.get_all("profile_items", news_deleted.WHERE))   # 管理员删过的
+        edited = news_overrides.parse(sb.get_all("profile_items", news_overrides.WHERE))    # 管理员改过标题 / 人物的
     except Exception as e:
         print(f"⚠️ 新闻读取失败:{e}")
         return []
     items = []
     for r in rows:
-        p, title, url = who(r.get("person")), (r.get("title") or "").strip(), r.get("url") or ""
+        p, title, url = who(edited.get(str(r["id"]), {}).get("person") or r.get("person")), (r.get("title") or "").strip(), r.get("url") or ""
         dt, at = _news_time(r.get("published_at"))
         if (r.get("category") == "historical" or news_deleted.blocked(r, deleted) or not p or not title or not url.startswith("http")
                 or not dt or not now - timedelta(days=NEWS_DAYS[p]) <= dt <= now + timedelta(days=1)):
@@ -358,7 +361,8 @@ def news():
         stories.append({"p": p, "dt": dt, "norm": norm, "toks": toks, "it": it})
         out.append(it)
     for it in out:
-        it["title"] = zh(it["orig"])
+        # 改标题时整组 id 都记了,换了一家排最前也还认得
+        it["title"] = next((edited[i]["title"] for i in it["ids"] if edited.get(i, {}).get("title")), None) or zh(it["orig"])
         if it["title"] == it["orig"]:
             it["orig"] = ""
     return out
@@ -393,14 +397,16 @@ def main():
     if CACHE.exists():
         _cache = json.loads(CACHE.read_text("utf-8"))
     _cache.update(json.loads(MANUAL.read_text("utf-8")))
+    # 记开始读库的时间:手机网页靠它判断管理员刚改的内容有没有包含进来,生成途中改的不能算已包含
+    started = datetime.now(timezone.utc).isoformat(timespec="minutes")
     ms = moments()
+    top, pinned = featured(ms)
     # 翻译接口会限流,一失败本次就不再翻:先翻近期行程和新闻,14 天前的旧行程最后慢慢补(翻过的有缓存)
     sched, recent = schedule(), (date.today() - timedelta(days=14)).isoformat()
     translate_schedule([e for e in sched if e["date"] >= recent])
     fresh_news = news()
     translate_schedule([e for e in sched if e["date"] < recent])
-    data = {"generated_at": datetime.now(timezone.utc).isoformat(timespec="minutes"),
-            "featured": featured(ms), "schedule": sched, "albums": albums(), "moments": ms,
+    data = {"generated_at": started, "featured": top, "pinned": pinned, "schedule": sched, "albums": albums(), "moments": ms,
             "digests": digests(), "news": fresh_news, "push_key": visitor_push.public_key(),
             "app_ver": app_version()}
     OUT.parent.mkdir(parents=True, exist_ok=True)

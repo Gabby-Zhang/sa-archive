@@ -45,9 +45,9 @@ function home() {
   const f = DATA.featured;
   if (f) {
     const gap = -daysFrom(f.date);
-    out.push(`<a class="poster" href="#events" ${bg(f.img)}>
+    out.push(`<div class="poster-wrap"><a class="poster" href="#events" ${bg(f.img)}>
       <div class="badge">距上次同框 · ${gap <= 0 ? "今天" : gap + " 天"}</div>
-      <div class="txt"><div class="k">上一次同框</div><div class="t">${esc(f.title)}</div><div class="d">${f.date}</div></div></a>`);
+      <div class="txt"><div class="k">上一次同框</div><div class="t">${esc(f.title)}</div><div class="d">${f.date}</div></div></a>${adminBtn("poster", f.id, "编辑首页海报")}</div>`);
   }
   const upcoming = DATA.schedule.filter(e => e.date >= t);
   const next = upcoming[0];
@@ -103,6 +103,7 @@ function sched() {
   };
   const views = `<div class="seg">${[["cal", "日历"], ["list", "列表"]].map(([k, l]) => `<button data-view="${k}" class="${schedView === k ? "on" : ""}" aria-pressed="${schedView === k}">${l}</button>`).join("")}</div>`;
   return `<div class="filters">${fl.map(([k, l]) => `<button data-who="${k}" class="${schedWho === k ? "on" : ""}">${l}</button>`).join("")}${views}</div>
+    ${adminAdd("add-schedule", "添加行程")}
     ${schedView === "cal" ? calendar(list) : ""}
     ${schedWho === "ga" ? "" : `<a class="box mis-entry" href="#missions"><span class="ic">✈️</span><span><b>塞若内行程汇总</b><small>出差地图 · 每一天在哪 · 回了几次巴黎</small></span><span class="go">›</span></a>`}
     ${schedView === "cal" ? "" : `<section class="sec"><div class="sec-head"><h2>接下来</h2></div>${up.length ? byDay(up) : `<p class="empty">暂无</p>`}</section>
@@ -181,6 +182,7 @@ function news() {
   (DATA.news || []).filter(n => newsWho === "all" || n.p === newsWho).forEach(n => { const d = iso(newsDate(n)); (g[d] = g[d] || []).push(n); });
   const days = Object.keys(g).sort().reverse();
   return `<div class="filters">${fl.map(([k, l]) => `<button data-nw="${k}" class="${newsWho === k ? "on" : ""}">${l}</button>`).join("")}</div>
+    ${adminAdd("add-news", "添加新闻")}
     ${dg && newsWho === "all" ? digestCard(dg, 4) : ""}
     ${days.map(d => `<div class="daylabel">${+d.slice(5, 7)} 月 ${+d.slice(8)} 日 · ${wd(d)}${d === t ? " · 今天" : ""}</div>
       <div class="box">${g[d].map(n => newsHTML(n)).join("")}</div>`).join("") || `<p class="empty">最近没有新闻</p>`}
@@ -192,10 +194,11 @@ function events() {
   const g = {};
   DATA.moments.forEach(m => (g[m.date.slice(0, 4)] = g[m.date.slice(0, 4)] || []).push(m));
   const years = Object.keys(g).sort().reverse();
-  if (!years.length) return `<p class="empty">还没有两人的记录</p>`;
-  return `<p class="intro">只收两人的时刻：同框、互动、重要的日子。</p>` + years.map(y => `<section class="sec"><div class="year">${y}</div><div class="tl">
+  const add = adminAdd("add-event", "添加大事记");
+  if (!years.length) return `${add}<p class="empty">还没有两人的记录</p>`;
+  return `${add}<p class="intro">只收两人的时刻：同框、互动、重要的日子。</p>` + years.map(y => `<section class="sec"><div class="year">${y}</div><div class="tl">
     ${g[y].map(m => `<div class="tl-row"><div class="tl-rail"><i></i><span></span></div><div class="tl-body">
-      <div class="tl-top"><span class="tl-date">${mmdd(m.date)}</span>${m.tag ? `<span class="tag">${esc(m.tag.replace(/^\S+\s/, ""))}</span>` : ""}</div>
+      <div class="tl-top"><span class="tl-date">${mmdd(m.date)}</span>${m.tag ? `<span class="tag">${esc(m.tag.replace(/^\S+\s/, ""))}</span>` : ""}${adminBtn("event", m.id, "编辑这条大事记")}</div>
       <div class="tl-title">${m.url ? `<a href="${esc(m.url)}" target="_blank" rel="noopener">${esc(m.title)}</a>` : esc(m.title)}</div>
       ${m.note ? `<div class="tl-note">${esc(m.note)}</div>` : ""}
       ${m.img ? `<img class="tl-img" src="${esc(m.img)}" loading="lazy" alt="" onerror="this.remove()">` : ""}
@@ -218,6 +221,7 @@ function album(name) {
   if (!a) return `<p class="empty">找不到这个合集</p>`;
   lbList = a.photos;
   return `<div>${whoHTML(a.p, `${count(a.photos)}${a.credit ? " · " + a.credit : ""}`)}</div>
+    ${a.photos.every(p => p.id != null) ? adminBtn("album", a.name, "编辑合集", "✏️ 编辑合集") : ""}
     <div class="photos">${a.photos.map((p, i) => `<button data-i="${i}" class="${vid(p).trim()}" ${bg(p.url)} aria-label="${p.video ? "播放视频" : "看大图"} ${i + 1}"></button>`).join("")}</div>`;
 }
 
@@ -380,6 +384,8 @@ function openLB(i) {
   if (p.video) { v.poster = p.url; v.src = p.video; }
   else { v.removeAttribute("src"); $("#lb-img").src = p.url; }
   $("#lb-cap").textContent = [p.title, p.date, p.credit && "来源：" + p.credit].filter(Boolean).join(" · ");
+  $("#lb-edit").hidden = !ADMIN || p.id == null;
+  $("#lb-edit").dataset.id = p.id;
   $("#lb").hidden = false;
 }
 $("#lb-close").onclick = () => { $("#lb-vid").pause(); $("#lb").hidden = true; };
