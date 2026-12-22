@@ -5,6 +5,7 @@
 
 本模块不在顶层 import streamlit，保证 Actions 环境（无 streamlit）可直接使用。
 """
+import os
 import re
 import json
 import feedparser
@@ -244,6 +245,23 @@ def fetch_attal_officiel() -> list:
 
     print(f"  attalpresident.fr: {len(items)} 篇文章")
     return items
+
+
+def ntfy_sa(fresh: list):
+    """新入库的 S&A 同框报道 → ntfy,提醒人工鉴别是否收录大事记。谁先把它写进 news 表谁发(fetch_news / push.py)。"""
+    lines = [f"· {i['title'][:60]}（{i['source']}）" for i in fresh[:3]]
+    if len(fresh) > 3:
+        lines.append(f"…等共 {len(fresh)} 篇")
+    try:
+        requests.post(
+            f"https://ntfy.sh/{os.environ.get('NTFY_TOPIC', 'ss-calendar-update')}",
+            data="\n".join(lines).encode("utf-8"),
+            headers={"Title": "Found SA news - check & pin?", "Tags": "two_hearts"},
+            timeout=10,
+        )
+        print(f"💗 已推送 {len(fresh)} 篇新同框报道提醒")
+    except Exception as e:
+        print(f"⚠️ ntfy 推送失败: {e}")
 
 
 def collect_news(include_official: bool = True) -> list:

@@ -15,6 +15,8 @@ Telegram 实时推送(telegram_push.yml 每 30 分钟跑一次):有新内容就�
 标题用 Google 翻译免费接口译成中文(不需要 key、不占 Claude 额度),中文在上、原文链接在下;
 翻译失败就只显示原文,不影响推送。
 
+① 抓到的新条目同时写进 news 表(save_news),紧接着 pwa_deploy.yml 重新部署,手机网页就和 Telegram 同步。
+
 去重:推过的条目在 profile_items(person=S&A, section=tg_push_seen)记 key;新闻同时记 id 和标题两个 key,
 同一篇文章从两条路进来(链接不同,一个是 Google 跳转链、一个是真实链接)也只推一次。
 第一次运行(一行都没有)只把现有条目全部标记为已推、发一条「已启动」,不刷屏;
@@ -36,7 +38,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import requests  # noqa: E402
 import sb  # noqa: E402
 import tg  # noqa: E402
-from utils.news_fetcher import collect_news  # noqa: E402
+from utils import news_deleted  # noqa: E402
+from utils.news_fetcher import collect_news, ntfy_sa  # noqa: E402
 
 PARIS = ZoneInfo("Europe/Paris")
 SEEN_SECTION = "tg_push_seen"
@@ -96,6 +99,32 @@ def _translate(text):
         return ""
 
 
+_deleted = {}      # 管理员删过的新闻(main 里读),不推也不写回
+_collected = []   # news_candidates 抓到的 48 小时内原始条目,留给 save_news 入库
+
+
+def save_news(seen):
+    """把没推过的新条目写进 news 表(id 规则同 fetch_news)。已在表里的不动,免得盖掉人工改过的;
+    推过的不再写,管理员删掉的不会半小时后又回来。失败不影响推送,fetch_news 一天三次会补上。"""
+    rows = {it["id"]: it for it in _collected if f"n:{it['id']}" not in seen}
+    if not rows:
+        return
+    try:
+        have, ids = set(), list(rows)
+        for i in range(0, len(ids), 100):
+            have |= {r["id"] for r in sb.get_all("news", {"select": "id", "id": f"in.({','.join(ids[i:i + 100])})"})}
+        new = [it for k, it in rows.items() if k not in have]
+        if new:
+            sb.insert("news", new, upsert_on="id")
+        print(f"news 表新增 {len(new)} 条")
+    except Exception as e:
+        print(f"⚠️ 新闻入库失败: {e}")
+        return
+    sa = [it for it in new if it["person"] == "S&A"]
+    if sa:
+        ntfy_sa(sa)
+
+
 def news_candidates():
     cutoff = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(hours=48)
     out = []
@@ -105,6 +134,9 @@ def news_candidates():
                 continue
         except ValueError:
             continue
+        if news_deleted.blocked(it, _deleted):
+            continue
+        _collected.append(it)
         out.append(([f"n:{it['id']}", _title_key(it["title"])], it["person"],
                     _item(it["title"], it["url"], it.get("source"))))
     return out
@@ -114,6 +146,9 @@ def news_table_candidates():
     since = (datetime.now(timezone.utc) - timedelta(hours=48)).strftime("%Y-%m-%dT%H:%M:%S")
     rows = sb.get_all("news", [("select", "id,title,url,source,person,category"),
                                ("published_at", f"gte.{since}")])
+    for r in [r for r in rows if news_deleted.blocked(r, _deleted)]:   # 别的仓库(ssga)又写回来的,清掉
+        rows.remove(r)
+        sb.delete("news", {"id": f"eq.{r['id']}"})
     return [([f"n:{r['id']}", _title_key(r.get("title"))], r.get("person"),
              _item(r.get("title"), r.get("url"), r.get("source")))
             for r in rows if r.get("category") != "historical" and r.get("person") in SHORT]
@@ -147,6 +182,10 @@ def photo_candidates():
 def main():
     seen = {r["key"] for r in sb.get_all("profile_items", {
         "select": "key", "person": "eq.S&A", "section": f"eq.{SEEN_SECTION}"})}
+    try:
+        _deleted.update(news_deleted.parse(sb.get_all("profile_items", news_deleted.WHERE)))
+    except Exception as e:
+        print(f"⚠️ 已删新闻清单读取失败: {e}")
     cands, failed = [], []
     sources = (("新闻", news_candidates), ("news 表", news_table_candidates),
                ("行程", schedule_candidates), ("新照片", photo_candidates))
@@ -171,6 +210,8 @@ def main():
         keys.update(ks)
         fresh.append((ks, group, item))
     print(f"新条目 {len(fresh)} 条(已推过 {len(seen)} 条)")
+
+    save_news(seen)
 
     if not seen:
         tg.send(f"✅ 实时推送已启动。现有 {len(fresh)} 条内容记为已读,之后有新的会推给你。")

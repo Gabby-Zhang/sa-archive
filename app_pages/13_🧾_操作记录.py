@@ -24,8 +24,10 @@ TABLE_LABELS = {
     "files":         "📁 文件",
     "profile_items": "👤 人物档案",
     "daily_digest":  "📝 每日简报",
+    "pwa_admin":     "📱 手机网页登录",
 }
-ACTION_LABELS = {"insert": "➕ 新增", "update": "✏️ 修改", "delete": "🗑️ 删除"}
+ACTION_LABELS = {"insert": "➕ 新增", "update": "✏️ 修改", "delete": "🗑️ 删除",
+                 "login_fail": "🔒 登录失败"}
 
 rows = get_audit_log(limit=300)
 

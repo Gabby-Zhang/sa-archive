@@ -1,6 +1,6 @@
 import streamlit as st
 from supabase import create_client, Client
-from utils import schedule_overrides
+from utils import news_deleted, schedule_overrides
 
 @st.cache_resource
 def get_supabase() -> Client:
@@ -163,20 +163,42 @@ def upsert_news(items: list):
     seen = {}
     for item in items:
         seen[item["id"]] = item
-    unique_items = list(seen.values())
+    deleted = _news_deleted()     # 管理员删过的不再写回来
+    unique_items = [i for i in seen.values() if not news_deleted.blocked(i, deleted)]
+    if not unique_items:
+        return None
     return db.table("news").upsert(unique_items, on_conflict="id").execute()
+
+def _news_deleted():
+    try:
+        rows = (get_supabase_admin().table("profile_items").select("key,value")
+                .eq("person", news_deleted.PERSON).eq("section", news_deleted.SECTION).limit(5000).execute().data)
+        return news_deleted.parse(rows)
+    except Exception:
+        return {}
 
 def add_news_manual(data: dict):
     db = get_supabase_admin()
     res = db.table("news").insert(data).execute()
     new_id = (res.data[0].get("id") if res.data else None)
+    keys = news_deleted.unblock_keys({**data, "id": new_id}, _news_deleted())
+    if keys:   # 以前删过、现在自己加回来:解除拦截
+        (db.table("profile_items").delete().eq("person", news_deleted.PERSON)
+         .eq("section", news_deleted.SECTION).in_("key", keys).execute())
     log_audit("insert", "news", new_id, data.get("title"))
     return res
 
 def delete_news(news_id: str):
+    """删除并记住,自动抓取不会再写回来(见 utils/news_deleted.py)。"""
     db = get_supabase_admin()
+    old = db.table("news").select("title").eq("id", news_id).execute().data
+    title = old[0].get("title") if old else ""
+    row = news_deleted.row(news_id, title)
+    (db.table("profile_items").delete().eq("person", row["person"]).eq("section", row["section"])
+     .eq("key", row["key"]).execute())
+    db.table("profile_items").insert(row).execute()
     res = db.table("news").delete().eq("id", news_id).execute()
-    log_audit("delete", "news", news_id)
+    log_audit("delete", "news", news_id, title)
     return res
 
 # ── 文件上传记录 ─────────────────────────────────────────

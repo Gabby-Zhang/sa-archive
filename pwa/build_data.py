@@ -32,7 +32,7 @@ sys.path.insert(0, str(ROOT.parent / "telegram-bot"))
 import sb          # noqa: E402
 sys.path.insert(0, str(ROOT.parent))
 import visitor_push  # noqa: E402
-from utils import missions as mis, schedule_overrides  # noqa: E402
+from utils import missions as mis, news_deleted, schedule_overrides  # noqa: E402
 
 OUT = ROOT / "site" / "data.json"
 CACHE = ROOT / ".cache" / "translations.json"
@@ -150,9 +150,9 @@ def schedule():
             raw.append({**e, "person": SS})
     except Exception as e:
         print(f"⚠️ ICS 读取失败:{e}")
-    for row in sb.get_all("schedule", {"select": "person,event_date,title,location,description,source_url",
+    for row in sb.get_all("schedule", {"select": "id,person,event_date,title,location,description,source_url",
                                        "event_date": f"gte.{lo}"}):
-        raw.append({"person": row.get("person"), "date": str(row.get("event_date") or "")[:10],
+        raw.append({"id": row.get("id"), "person": row.get("person"), "date": str(row.get("event_date") or "")[:10],
                     "title": row.get("title"), "location": row.get("location"),
                     "description": row.get("description"), "source_url": row.get("source_url")})
 
@@ -183,7 +183,9 @@ def schedule():
         url = e.get("source_url") or ""
         out.append({"date": d, "p": p, "title": title_zh, "orig": title if title_zh != title else "",
                     "loc": zh(e.get("location") or ""), "src": source_label(desc),
-                    "url": url if url.startswith("http") else ""})
+                    "url": url if url.startswith("http") else "",
+                    # 网页管理员编辑时用来定位原条目:schedule 表的行给 id,官方日历的给 [原日期, 原标题]
+                    **({"id": e["id"]} if e.get("id") else {"o": list(e.get("_orig") or (d, e["title"]))})})
     return out
 
 
@@ -289,6 +291,7 @@ def news():
     try:
         rows = sb.get_all("news", {"select": "id,title,url,source,person,category,published_at",
                                    "published_at": f"gte.{since}", "order": "published_at.desc,id.desc"})
+        deleted = news_deleted.parse(sb.get_all("profile_items", news_deleted.WHERE))   # 管理员删过的
     except Exception as e:
         print(f"⚠️ 新闻读取失败:{e}")
         return []
@@ -296,26 +299,27 @@ def news():
     for r in rows:
         p, title, url = who(r.get("person")), (r.get("title") or "").strip(), r.get("url") or ""
         dt, at = _news_time(r.get("published_at"))
-        if (r.get("category") == "historical" or not p or not title or not url.startswith("http")
+        if (r.get("category") == "historical" or news_deleted.blocked(r, deleted) or not p or not title or not url.startswith("http")
                 or not dt or not now - timedelta(days=NEWS_DAYS[p]) <= dt <= now + timedelta(days=1)):
             continue
-        items.append((dt, p, title, url, (r.get("source") or "").strip(), at))
+        items.append((dt, p, title, url, (r.get("source") or "").strip(), at, str(r["id"])))
     items.sort(key=lambda x: x[0], reverse=True)
 
     out, stories, n = [], [], {}
-    for dt, p, title, url, src, at in items:
+    for dt, p, title, url, src, at, nid in items:
         toks, norm = _tokens(title), re.sub(r"\W+", "", title.lower())
         hit = next((s for s in stories if s["p"] == p and s["dt"] - dt <= timedelta(days=2)
                     and (s["norm"] == norm or _same_story(s["toks"], toks))), None)
         if hit:   # 同一家重复收录的不算「另有报道」
             it = hit["it"]
+            it["ids"].append(nid)     # 管理员删除时整组一起删,不然下一家又冒出来
             if src and src.lower() not in {x["src"].lower() for x in [it, *it.get("others", [])]}:
                 it.setdefault("others", []).append({"src": src, "url": url})
             continue
         if n.get(p, 0) >= NEWS_MAX[p]:
             continue
         n[p] = n.get(p, 0) + 1
-        it = {"at": at, "p": p, "orig": title, "src": src, "url": url}
+        it = {"at": at, "p": p, "orig": title, "src": src, "url": url, "ids": [nid]}
         stories.append({"p": p, "dt": dt, "norm": norm, "toks": toks, "it": it})
         out.append(it)
     for it in out:

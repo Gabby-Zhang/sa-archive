@@ -25,7 +25,9 @@ function itemHTML(e, withDay = true) {
     <div class="body">${esc(e.title)}
       <div class="meta">${WHO[e.p] || ""}${e.loc ? " · " + esc(e.loc) : ""}${e.src ? " · " + esc(e.src) : ""}</div>
       ${e.orig ? `<div class="orig">${esc(e.orig)}</div>` : ""}</div>`;
-  return e.url ? `<a class="item" href="${esc(e.url)}" target="_blank" rel="noopener">${inner}</a>` : `<div class="item">${inner}</div>`;
+  const item = e.url ? `<a class="item" href="${esc(e.url)}" target="_blank" rel="noopener">${inner}</a>` : `<div class="item">${inner}</div>`;
+  const edit = adminEditBtn(e);
+  return edit ? `<div class="item-wrap">${item}${edit}</div>` : item;
 }
 
 function whoHTML(p, extra) {
@@ -117,7 +119,7 @@ function newsHTML(n, withDay = false) {
       ${n.orig ? `<div class="orig">${esc(n.orig)}</div>` : ""}
       <div class="meta"><b>${WHO[n.p]}</b>${n.src ? " · " + esc(n.src) : ""}${when ? " · " + when : ""}</div></a>
     ${o.length ? `<details><summary>另有 ${o.length} 家报道</summary>${o.map(x => `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.src)} ›</a>`).join("")}</details>` : ""}
-  </div></div>`;
+  </div>${adminNewsBtn(n)}</div>`;
 }
 
 // 首页 3 条:7 天内有两人的新闻就放第一条(免得被阿塔尔的竞选新闻挤掉),其余按时间
@@ -181,6 +183,7 @@ function digestCard(d, lines) {
 }
 
 function digest() {
+  if (ADMIN && ADMIN_DIGESTS) return adminDigest();
   const ds = DATA.digests || [];
   if (!ds.length) return `<p class="empty">还没有简报</p>`;
   return ds.map(d => `<div class="box digest"><div class="dg-day">${+d.day.slice(5, 7)} 月 ${+d.day.slice(8)} 日 · ${wd(d.day)}</div>${esc(d.text)}</div>`).join("")
@@ -281,6 +284,7 @@ function me() {
       <li>公开日程可能临时变动，请以官方发布为准。</li>
       <li>如有侵权，请来信联系，核实后会尽快删除。</li>
       <li>本网页不收集个人信息。开启提醒时，只保存浏览器生成的推送地址和你勾选的类型，关闭后即删除。</li></ol></div>
+    ${adminBox()}
     <p class="foot">数据更新于 ${esc((DATA.generated_at || "").replace("T", " ").replace("+00:00", " UTC"))}</p>`;
 }
 
@@ -344,12 +348,14 @@ function load() {
     if (DATA && DATA.generated_at === d.generated_at) return;
     const y = DATA ? window.scrollY : 0;   // 后台刷新时别把正在看的位置弹回顶部
     DATA = d;
+    adminApply(d);
     render();
     window.scrollTo(0, y);
     pushSync();
   }).catch(() => { if (!DATA) $("#view").innerHTML = `<p class="empty">加载失败，请检查网络后刷新</p>`; });
 }
 load();
+adminCheck();
 // 装到桌面的 PWA 从后台切回来不会重新加载页面,不主动拉一次就一直停在旧数据(看照片/视频时不打断)
 document.addEventListener("visibilitychange", () => { if (!document.hidden && $("#lb").hidden) load(); });
 render();
