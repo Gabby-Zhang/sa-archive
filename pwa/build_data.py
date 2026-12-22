@@ -38,6 +38,7 @@ from utils import missions as mis, news_deleted, schedule_overrides  # noqa: E40
 
 OUT = ROOT / "site" / "data.json"
 CACHE = ROOT / ".cache" / "translations.json"
+MANUAL = ROOT / "translations_manual.json"    # 人工译文(原文 → 中文,进 git),优先于机翻
 ICS_URL = "https://raw.githubusercontent.com/Gabby-Zhang/sejourn-calendar/main/sejourn.ics"
 
 SS, GA = "Stéphane Séjourné", "Gabriel Attal"
@@ -391,6 +392,7 @@ def main():
     global _cache
     if CACHE.exists():
         _cache = json.loads(CACHE.read_text("utf-8"))
+    _cache.update(json.loads(MANUAL.read_text("utf-8")))
     ms = moments()
     # 翻译接口会限流,一失败本次就不再翻:先翻近期行程和新闻,14 天前的旧行程最后慢慢补(翻过的有缓存)
     sched, recent = schedule(), (date.today() - timedelta(days=14)).isoformat()
