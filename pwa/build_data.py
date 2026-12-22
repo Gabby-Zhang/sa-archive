@@ -24,6 +24,7 @@ import os
 import pathlib
 import re
 import sys
+import time
 from datetime import date, datetime, timedelta, timezone
 
 import requests
@@ -77,8 +78,13 @@ def zh(text):
     if _tr_down:
         return text
     try:
-        r = requests.get("https://translate.googleapis.com/translate_a/single", timeout=10, params={
-            "client": "gtx", "sl": "auto", "tl": "zh-CN", "dt": "t", "q": text[:500]})
+        for wait in (10, 0):     # 被限流(429)就歇 10 秒再试一次
+            r = requests.get("https://translate.googleapis.com/translate_a/single", timeout=10, params={
+                "client": "gtx", "sl": "auto", "tl": "zh-CN", "dt": "t", "q": text[:500]})
+            if r.status_code != 429 or not wait:
+                break
+            time.sleep(wait)
+        time.sleep(0.2)
         r.raise_for_status()
         out = "".join(seg[0] for seg in r.json()[0] if seg and seg[0]).strip()
     except Exception as e:
@@ -180,14 +186,22 @@ def schedule():
         if any(len(toks & t) >= 2 for t in kept.get((p, d), [])):
             continue
         kept.setdefault((p, d), []).append(toks)
-        title_zh = zh(title)
         url = e.get("source_url") or ""
-        out.append({"date": d, "p": p, "title": title_zh, "orig": title if title_zh != title else "",
-                    "loc": zh(e.get("location") or ""), "src": source_label(desc),
+        out.append({"date": d, "p": p, "title": title, "orig": "",
+                    "loc": (e.get("location") or "").strip(), "src": source_label(desc),
                     "url": url if url.startswith("http") else "",
                     # 网页管理员编辑时用来定位原条目:schedule 表的行给 id,官方日历的给 [原日期, 原标题]
                     **({"id": e["id"]} if e.get("id") else {"o": list(e.get("_orig") or (d, e["title"]))})})
     return out
+
+
+def translate_schedule(items):
+    """就地翻译标题和地点,从最新的翻起。"""
+    for e in reversed(items):
+        orig = e["title"]
+        e["title"] = zh(orig)
+        e["orig"] = orig if e["title"] != orig else ""
+        e["loc"] = zh(e["loc"])
 
 
 # ── 相册 ──────────────────────────────────────────────────
@@ -378,9 +392,14 @@ def main():
     if CACHE.exists():
         _cache = json.loads(CACHE.read_text("utf-8"))
     ms = moments()
+    # 翻译接口会限流,一失败本次就不再翻:先翻近期行程和新闻,14 天前的旧行程最后慢慢补(翻过的有缓存)
+    sched, recent = schedule(), (date.today() - timedelta(days=14)).isoformat()
+    translate_schedule([e for e in sched if e["date"] >= recent])
+    fresh_news = news()
+    translate_schedule([e for e in sched if e["date"] < recent])
     data = {"generated_at": datetime.now(timezone.utc).isoformat(timespec="minutes"),
-            "featured": featured(ms), "schedule": schedule(), "albums": albums(), "moments": ms,
-            "digests": digests(), "news": news(), "push_key": visitor_push.public_key(),
+            "featured": featured(ms), "schedule": sched, "albums": albums(), "moments": ms,
+            "digests": digests(), "news": fresh_news, "push_key": visitor_push.public_key(),
             "app_ver": app_version()}
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), "utf-8")
