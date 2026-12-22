@@ -3,9 +3,9 @@
 
 const WHO = { ss: "塞若内", ga: "阿塔尔", sa: "两人" };
 const WD = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
-const TITLES = { home: "S&A 档案馆", sched: "行程", events: "大事记", album: "相册", me: "我的", digest: "每日简报", missions: "塞若内行程汇总" };
+const TITLES = { home: "档案馆", sched: "行程", news: "新闻", events: "大事记", album: "相册", me: "提醒与关于", digest: "每日简报", missions: "塞若内行程汇总" };
 const $ = s => document.querySelector(s);
-let DATA = null, schedWho = "all", lbList = [], lbIdx = 0;
+let DATA = null, schedWho = "all", newsWho = "all", lbList = [], lbIdx = 0;
 
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const bg = u => u ? `style="background-image:url('${esc(String(u).replace(/'/g, "%27").replace(/"/g, "%22"))}')"` : "";
@@ -61,7 +61,11 @@ function home() {
 
   const dg = (DATA.digests || [])[0];
   if (dg) out.push(`<section class="sec"><div class="sec-head"><h2>${dg.day === t ? "今日简报" : "最新简报"}</h2><a class="more" href="#digest">往期 ›</a></div>
-    <a class="box digest clamp" href="#digest"><div class="dg-day">${+dg.day.slice(5, 7)} 月 ${+dg.day.slice(8)} 日</div>${esc(dg.text)}</a></section>`);
+    ${digestCard(dg, 8)}</section>`);
+
+  const top = topNews();
+  if (top.length) out.push(`<section class="sec"><div class="sec-head"><h2>最新新闻</h2><a class="more" href="#news">全部新闻 ›</a></div>
+    <div class="box">${top.map(n => newsHTML(n, true)).join("")}</div></section>`);
 
   const a = DATA.albums[0];
   if (a) {
@@ -101,6 +105,40 @@ function sched() {
     <section class="sec"><div class="sec-head"><h2>最近 30 天</h2></div>${past.length ? byDay(past) : `<p class="empty">暂无</p>`}</section>`;
 }
 
+// ── 新闻 ──
+const newsDate = n => n.at.length > 10 ? new Date(n.at) : pd(n.at);   // 带钟点的是 UTC,按访客手机时区显示
+const hhmm = d => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+
+function newsHTML(n, withDay = false) {
+  const d = newsDate(n), o = n.others || [];
+  const when = [withDay && `${d.getMonth() + 1} 月 ${d.getDate()} 日`, n.at.length > 10 && hhmm(d)].filter(Boolean).join(" ");
+  return `<div class="nw ${n.p}"><div class="bar bg-${n.p}"></div><div class="body">
+    <a href="${esc(n.url)}" target="_blank" rel="noopener"><div class="t">${esc(n.title)}</div>
+      ${n.orig ? `<div class="orig">${esc(n.orig)}</div>` : ""}
+      <div class="meta"><b>${WHO[n.p]}</b>${n.src ? " · " + esc(n.src) : ""}${when ? " · " + when : ""}</div></a>
+    ${o.length ? `<details><summary>另有 ${o.length} 家报道</summary>${o.map(x => `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.src)} ›</a>`).join("")}</details>` : ""}
+  </div></div>`;
+}
+
+// 首页 3 条:7 天内有两人的新闻就放第一条(免得被阿塔尔的竞选新闻挤掉),其余按时间
+function topNews() {
+  const all = DATA.news || [];
+  const sa = all.find(n => n.p === "sa" && Date.now() - newsDate(n) < 7 * 86400000);
+  return (sa ? [sa, ...all.filter(n => n !== sa)] : all).slice(0, 3);
+}
+
+function news() {
+  const fl = [["all", "全部"], ["sa", "两人"], ["ss", "塞若内"], ["ga", "阿塔尔"]];
+  const g = {}, t = iso(today()), dg = (DATA.digests || [])[0];
+  (DATA.news || []).filter(n => newsWho === "all" || n.p === newsWho).forEach(n => { const d = iso(newsDate(n)); (g[d] = g[d] || []).push(n); });
+  const days = Object.keys(g).sort().reverse();
+  return `<div class="filters">${fl.map(([k, l]) => `<button data-nw="${k}" class="${newsWho === k ? "on" : ""}">${l}</button>`).join("")}</div>
+    ${dg && newsWho === "all" ? digestCard(dg, 4) : ""}
+    ${days.map(d => `<div class="daylabel">${+d.slice(5, 7)} 月 ${+d.slice(8)} 日 · ${wd(d)}${d === t ? " · 今天" : ""}</div>
+      <div class="box">${g[d].map(n => newsHTML(n)).join("")}</div>`).join("") || `<p class="empty">最近没有新闻</p>`}
+    <p class="foot">阿塔尔留最近 7 天，塞若内和两人留最近 30 天。中文标题是机器翻译，以原文为准。</p>`;
+}
+
 // ── 大事记(只收两人)──
 function events() {
   const g = {};
@@ -135,7 +173,13 @@ function album(name) {
     <div class="photos">${a.photos.map((p, i) => `<button data-i="${i}" class="${vid(p).trim()}" ${bg(p.url)} aria-label="${p.video ? "播放视频" : "看大图"} ${i + 1}"></button>`).join("")}</div>`;
 }
 
-// ── 每日简报(往期)──
+// ── 每日简报 ──
+// 首页 / 新闻页的摘要卡片:去掉和卡片日期重复的标题行、压掉空行,只露前几行
+function digestCard(d, lines) {
+  const text = d.text.replace(/^📋[^\n]*\n+/, "").replace(/\n{2,}/g, "\n");
+  return `<a class="box digest" href="#digest"><div class="dg-day">${+d.day.slice(5, 7)} 月 ${+d.day.slice(8)} 日 · 看全文 ›</div><div class="clamp" style="-webkit-line-clamp:${lines}">${esc(text)}</div></a>`;
+}
+
 function digest() {
   const ds = DATA.digests || [];
   if (!ds.length) return `<p class="empty">还没有简报</p>`;
@@ -223,13 +267,9 @@ function pushSync() {
   subscribe(t).catch(e => console.warn("提醒登记失败", e));
 }
 
-// ── 我的 ──
+// ── 提醒与关于(右上角圆章进来;那年今日在首页)──
 function me() {
-  const otd = onThisDay();
-  return `<section class="sec"><div class="sec-head"><h2>那年今日</h2></div><div class="box">
-      ${otd.length ? otd.map(m => `<div class="item"><div class="day">${m.date.slice(0, 4)}</div><div class="bar bg-sa"></div><div class="body">${esc(m.title)}</div></div>`).join("")
-        : `<p class="empty">这一天还没有两人的记录</p>`}</div></section>
-    ${pushHTML()}
+  return `${pushHTML()}
     <div class="box install"><h3>添加到主屏幕</h3>
       iPhone：用 Safari 打开 → 点底部「分享」→「添加到主屏幕」。<br>
       安卓：用 Chrome 打开 → 右上角菜单 →「添加到主屏幕」或「安装应用」。<br>
@@ -250,10 +290,11 @@ function render() {
   const [tab, sub] = h.startsWith("album/") ? ["album", h.slice(6)] : [h, null];
   const view = $("#view");
   document.querySelectorAll(".tabs a").forEach(a => a.classList.toggle("on", a.dataset.tab === (tab === "missions" ? "sched" : tab)));   // 行程汇总算「行程」的二级页
-  $("#back").hidden = !sub && tab !== "digest" && tab !== "missions";
+  $("#back").hidden = !sub && tab !== "digest" && tab !== "missions" && tab !== "me";
+  $("#mark").hidden = tab === "me";
   $("#title").textContent = sub ? "#" + sub : (TITLES[tab] || TITLES.home);
   if (!DATA) return;
-  const fn = { home, sched, events, album: () => sub ? album(sub) : albums(), me, digest, missions }[tab] || home;
+  const fn = { home, sched, events, album: () => sub ? album(sub) : albums(), me, digest, missions, news }[tab] || home;
   view.innerHTML = fn();
   window.scrollTo(0, 0);
 }
@@ -261,6 +302,8 @@ function render() {
 document.addEventListener("click", ev => {
   const w = ev.target.closest("[data-who]");
   if (w) { schedWho = w.dataset.who; render(); return; }
+  const nw = ev.target.closest("[data-nw]");
+  if (nw) { newsWho = nw.dataset.nw; render(); return; }
   if (ev.target.id === "push-on") {
     const topics = [...document.querySelectorAll(".push input:checked")].map(i => i.value);
     pushDo(() => pushOn(topics));

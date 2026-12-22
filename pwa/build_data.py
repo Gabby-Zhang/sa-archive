@@ -10,6 +10,9 @@
   - 首页海报:管理员置顶的同框事件(profile_items featured_moment),没置顶取最新 S&A 事件
   - 每日简报:daily_digest 最近 14 天,有修改版用修改版;只上 status=published(默认自动发布,管理员撤下的不上)
 
+  - 新闻:news 表,阿塔尔 7 天、塞若内和两人 30 天(后两者少);标题机翻,只给标题和原文链接,不搬正文;
+    同一件事多家报道合并成一条(others)
+
   - 塞若内行程汇总:data/sejourne_missions.json → 单独的 site/missions.json
 
 环境变量:SUPABASE_URL、SUPABASE_SERVICE_KEY。
@@ -256,6 +259,72 @@ def digests():
             for r in rows if (r.get("final") or r.get("draft"))]
 
 
+# ── 新闻 ──────────────────────────────────────────────────
+NEWS_DAYS = {"ga": 7, "ss": 30, "sa": 30}
+NEWS_MAX = {"ga": 150, "ss": 100, "sa": 100}
+
+
+def _news_time(raw):
+    """→ (datetime UTC, 导出用字符串)。只有日期没有钟点的(手动补录)只导出日期;认不出返回 (None, "")。"""
+    raw = str(raw or "").strip()
+    try:
+        dt = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+    except ValueError:
+        return None, ""
+    dt = dt.replace(tzinfo=timezone.utc) if dt.tzinfo is None else dt.astimezone(timezone.utc)
+    if (dt.hour, dt.minute, dt.second) == (0, 0, 0):
+        return dt, dt.date().isoformat()
+    return dt, dt.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _same_story(a, b):
+    """两组标题词是不是同一件事:至少 3 个有区分度的词重合,且占较短标题的六成。"""
+    common = len(a & b)
+    return common >= 3 and common / min(len(a), len(b)) >= 0.6
+
+
+def news():
+    now = datetime.now(timezone.utc)
+    since = (now - timedelta(days=max(NEWS_DAYS.values()))).strftime("%Y-%m-%dT%H:%M:%S")
+    try:
+        rows = sb.get_all("news", {"select": "id,title,url,source,person,category,published_at",
+                                   "published_at": f"gte.{since}", "order": "published_at.desc,id.desc"})
+    except Exception as e:
+        print(f"⚠️ 新闻读取失败:{e}")
+        return []
+    items = []
+    for r in rows:
+        p, title, url = who(r.get("person")), (r.get("title") or "").strip(), r.get("url") or ""
+        dt, at = _news_time(r.get("published_at"))
+        if (r.get("category") == "historical" or not p or not title or not url.startswith("http")
+                or not dt or not now - timedelta(days=NEWS_DAYS[p]) <= dt <= now + timedelta(days=1)):
+            continue
+        items.append((dt, p, title, url, (r.get("source") or "").strip(), at))
+    items.sort(key=lambda x: x[0], reverse=True)
+
+    out, stories, n = [], [], {}
+    for dt, p, title, url, src, at in items:
+        toks, norm = _tokens(title), re.sub(r"\W+", "", title.lower())
+        hit = next((s for s in stories if s["p"] == p and s["dt"] - dt <= timedelta(days=2)
+                    and (s["norm"] == norm or _same_story(s["toks"], toks))), None)
+        if hit:   # 同一家重复收录的不算「另有报道」
+            it = hit["it"]
+            if src and src.lower() not in {x["src"].lower() for x in [it, *it.get("others", [])]}:
+                it.setdefault("others", []).append({"src": src, "url": url})
+            continue
+        if n.get(p, 0) >= NEWS_MAX[p]:
+            continue
+        n[p] = n.get(p, 0) + 1
+        it = {"at": at, "p": p, "orig": title, "src": src, "url": url}
+        stories.append({"p": p, "dt": dt, "norm": norm, "toks": toks, "it": it})
+        out.append(it)
+    for it in out:
+        it["title"] = zh(it["orig"])
+        if it["title"] == it["orig"]:
+            it["orig"] = ""
+    return out
+
+
 # ── 塞若内行程汇总(出差报销表)──────────────────────────────
 def missions():
     """二级页 #missions 用,单独一个文件,点进去才加载。源数据进 git,更新流程见 skill sejourne-missions。"""
@@ -278,14 +347,14 @@ def main():
     ms = moments()
     data = {"generated_at": datetime.now(timezone.utc).isoformat(timespec="minutes"),
             "featured": featured(ms), "schedule": schedule(), "albums": albums(), "moments": ms,
-            "digests": digests(), "push_key": visitor_push.public_key()}
+            "digests": digests(), "news": news(), "push_key": visitor_push.public_key()}
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), "utf-8")
     (OUT.parent / "missions.json").write_text(json.dumps(missions(), ensure_ascii=False, separators=(",", ":")), "utf-8")
     CACHE.parent.mkdir(parents=True, exist_ok=True)
     CACHE.write_text(json.dumps(_cache, ensure_ascii=False), "utf-8")
     print(f"✅ data.json:行程 {len(data['schedule'])}、合集 {len(data['albums'])}"
-          f"(照片 {sum(len(a['photos']) for a in data['albums'])})、两人大事记 {len(ms)}、简报 {len(data['digests'])}")
+          f"(照片 {sum(len(a['photos']) for a in data['albums'])})、两人大事记 {len(ms)}、简报 {len(data['digests'])}、新闻 {len(data['news'])}")
 
 
 if __name__ == "__main__":
