@@ -245,6 +245,7 @@ function me() {
       <li>如有侵权，请来信联系，核实后会尽快删除。</li>
       <li>本网页不收集个人信息。开启提醒时，只保存浏览器生成的推送地址和你勾选的类型，关闭后即删除。</li></ol></div>
     ${adminBox()}
+    <button class="reload" id="reload">↻ 刷新到最新</button>
     <p class="foot">数据更新于 ${esc((DATA.generated_at || "").replace("T", " ").replace("+00:00", " UTC"))}</p>`;
 }
 
@@ -270,6 +271,7 @@ document.addEventListener("click", ev => {
     pushDo(() => pushOn(topics));
   }
   if (ev.target.id === "push-off") pushDo(pushOff);
+  if (ev.target.id === "reload") { ev.target.disabled = true; ev.target.textContent = "正在刷新…"; location.reload(); }
   const ph = ev.target.closest(".photos [data-i]");
   if (ph) openLB(+ph.dataset.i);
 });
@@ -300,8 +302,11 @@ $("#lb").addEventListener("touchend", e => {
 });
 
 window.addEventListener("hashchange", render);
+let bootVer = null;   // 本次打开时的代码版本
 function load() {
   return fetch("data.json", { cache: "no-cache" }).then(r => r.json()).then(d => {
+    bootVer = bootVer || d.app_ver;
+    if (d.app_ver && d.app_ver !== bootVer && !busy()) { location.reload(); return; }
     if (DATA && DATA.generated_at === d.generated_at) return;
     const y = DATA ? window.scrollY : 0;   // 后台刷新时别把正在看的位置弹回顶部
     DATA = d;
@@ -311,6 +316,8 @@ function load() {
     pushSync();
   }).catch(() => { if (!DATA) $("#view").innerHTML = `<p class="empty">加载失败，请检查网络后刷新</p>`; });
 }
+// 正在看大图、填表单时不打断,下次切回来再更新
+const busy = () => !$("#lb").hidden || $("#admin-dlg").open || pushBusy || /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName);
 load();
 adminCheck();
 // 装到桌面的 PWA 从后台切回来不会重新加载页面,不主动拉一次就一直停在旧数据(看照片/视频时不打断)

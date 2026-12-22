@@ -205,3 +205,4 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #admin-dlg .lines button { display: block; width: 100%; min-height: 40px; padding: 6px 10px; margin-top: 4px; text-align: left;
   border: 1px solid var(--line); border-radius: 8px; background: var(--card); }
 #admin-dlg .lines [aria-pressed=true] { text-decoration: line-through; opacity: .5; }
+.reload { align-self: center; min-height: 44px; padding: 0 20px; border: 1px solid var(--line); border-radius: 22px; background: var(--card); font-size: 14px; }

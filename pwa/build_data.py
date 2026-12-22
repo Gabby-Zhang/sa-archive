@@ -15,6 +15,7 @@
 环境变量:SUPABASE_URL、SUPABASE_SERVICE_KEY。
 翻译缓存:pwa/.cache/translations.json(workflow 用 actions/cache 在 run 之间保留)。
 """
+import hashlib
 import json
 import os
 import pathlib
@@ -273,6 +274,15 @@ def missions():
                        "note": t.get("note") or ""} for t in trips]}
 
 
+def app_version():
+    """页面代码的指纹:桌面上的 PWA 切回来时发现变了,就自己重新加载到新版(iPhone 桌面版没有刷新按钮)。"""
+    h = hashlib.md5()
+    for f in sorted(OUT.parent.glob("*")):
+        if f.suffix in (".html", ".js", ".css"):
+            h.update(f.name.encode() + f.read_bytes())
+    return h.hexdigest()[:12]
+
+
 def main():
     global _cache
     if CACHE.exists():
@@ -280,7 +290,8 @@ def main():
     ms = moments()
     data = {"generated_at": datetime.now(timezone.utc).isoformat(timespec="minutes"),
             "featured": featured(ms), "schedule": schedule(), "albums": albums(), "moments": ms,
-            "digests": digests(), "push_key": visitor_push.public_key()}
+            "digests": digests(), "push_key": visitor_push.public_key(),
+            "app_ver": app_version()}
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")), "utf-8")
     (OUT.parent / "missions.json").write_text(json.dumps(missions(), ensure_ascii=False, separators=(",", ":")), "utf-8")
