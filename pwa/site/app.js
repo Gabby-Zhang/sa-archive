@@ -209,7 +209,17 @@ $("#lb").addEventListener("touchend", e => {
 });
 
 window.addEventListener("hashchange", render);
-fetch("data.json", { cache: "no-cache" }).then(r => r.json()).then(d => { DATA = d; render(); })
-  .catch(() => ($("#view").innerHTML = `<p class="empty">加载失败，请检查网络后刷新</p>`));
+function load() {
+  return fetch("data.json", { cache: "no-cache" }).then(r => r.json()).then(d => {
+    if (DATA && DATA.generated_at === d.generated_at) return;
+    const y = DATA ? window.scrollY : 0;   // 后台刷新时别把正在看的位置弹回顶部
+    DATA = d;
+    render();
+    window.scrollTo(0, y);
+  }).catch(() => { if (!DATA) $("#view").innerHTML = `<p class="empty">加载失败，请检查网络后刷新</p>`; });
+}
+load();
+// 装到桌面的 PWA 从后台切回来不会重新加载页面,不主动拉一次就一直停在旧数据(看照片/视频时不打断)
+document.addEventListener("visibilitychange", () => { if (!document.hidden && $("#lb").hidden) load(); });
 render();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js");
