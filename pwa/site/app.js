@@ -194,7 +194,7 @@ function events() {
   const years = Object.keys(g).sort().reverse();
   const head = `<div class="filters">${["sa", "ss", "ga"].map(k => `<button data-ew="${k}" class="${evWho === k ? "on" : ""}">${WHO[k]}</button>`).join("")}</div>${adminAdd("add-event", "添加大事记")}`;
   if (!years.length) return `${head}<p class="empty">还没有${WHO[evWho]}的记录</p>`;
-  return `${head}<p class="intro">${evWho === "sa" ? "两人的时刻：同框、互动、重要的日子。" : `${WHO[evWho]}自己的大事记。日常行程在「行程」页。`}</p>` + years.map(y => `<section class="sec"><div class="year">${y}</div><div class="tl">
+  return `${head}<p class="intro">${evWho === "sa" ? "两人的时刻：同框、互动、重要的日子。" : `${WHO[evWho]}自己的大事记。日常行程在「行程」页。`}</p>` + years.map(y => `<section class="sec${evWho === "sa" ? "" : " solo"}"><div class="year">${y}</div><div class="tl">
     ${g[y].map(m => `<div class="tl-row"><div class="tl-rail"><i class="bg-${evWho}"></i><span></span></div><div class="tl-body">
       <div class="tl-top"><span class="tl-date">${mmdd(m.date)}</span>${m.tag ? `<span class="tag">${esc(m.tag.replace(/^\S+\s/, ""))}</span>` : ""}${adminBtn("event", m.id, "编辑这条大事记")}</div>
       <div class="tl-title">${m.url ? `<a href="${esc(m.url)}" target="_blank" rel="noopener">${esc(m.title)}</a>` : esc(m.title)}</div>

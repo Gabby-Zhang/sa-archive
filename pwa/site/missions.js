@@ -81,7 +81,7 @@ function misMap(trips) {
   misMap.unit = u;
   return `<svg class="mis-map" id="mis-map" viewBox="0 0 ${g.w} ${g.h}" role="img" aria-label="塞若内出差地图">
     <defs><clipPath id="mis-heart"><path d="${HEART}"/></clipPath></defs>
-    <g stroke="#d8ccb6" stroke-width="${f(.6 * u)}"><path d="${g.paths.land}" fill="#f6f1e7"/><path d="${g.paths.FR}" fill="#fde2ee"/><path d="${g.paths.BE}" fill="#dbe6fb"/></g>
+    <g stroke="#c9d6e8" stroke-width="${f(.6 * u)}"><path d="${g.paths.land}" fill="#fff"/><path d="${g.paths.FR}" fill="#fde2ee"/><path d="${g.paths.BE}" fill="#dbe6fb"/></g>
     <g class="lb" font-size="${f((eu ? 10 : 9) * u)}" stroke-width="${f(2.5 * u)}">${labels}</g>
     <g fill="none" stroke="#4f7bd9" stroke-linecap="round" opacity=".6">${all.filter(l => !isP(l)).map(line).join("")}</g>
     <g fill="none" stroke="#e8559b" stroke-linecap="round" opacity=".8">${all.filter(isP).map(line).join("")}</g>
