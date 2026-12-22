@@ -11,7 +11,7 @@ name: PWA build & deploy
 on:
   workflow_dispatch:
   workflow_run:
-    workflows: ["Telegram photo ingest", "Telegram realtime push", "Telegram daily summary"]
+    workflows: ["Telegram photo ingest", "Telegram realtime push", "Telegram daily summary", "定时抓取新闻与日程"]
     types: [completed]
   schedule:
     - cron: "17 */3 * * *"

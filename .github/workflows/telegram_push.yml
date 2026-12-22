@@ -17,6 +17,9 @@ jobs:
   push:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: write        # 最后一步要触发 fetch_news.yml
     steps:
       - uses: actions/checkout@v4
 
@@ -34,3 +37,22 @@ jobs:
           SUPABASE_URL:         ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
         run: python telegram-bot/push.py
+
+      # fetch_news.yml(含 attalpresident.fr 官网文章)自带的 GH 定时常延迟/漏跑,借这里的准点触发:
+      # 离它上次运行满 4 小时就触发一次。放最后且失败只警告,不影响推送
+      - name: Trigger full news fetch if due
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          EVERY_HOURS: "4"
+        run: |
+          last=$(gh api "repos/$GH_REPO/actions/workflows/fetch_news.yml/runs?per_page=1" --jq '.workflow_runs[0].created_at // "1970-01-01T00:00:00Z"') \
+            || { echo "::warning::查不到 fetch_news 上次运行时间,这轮不触发"; exit 0; }
+          age=$(( $(date +%s) - $(date -d "$last" +%s) ))
+          echo "fetch_news 上次运行:$last($((age / 60)) 分钟前)"
+          # 减 10 分钟余量,免得差几十秒又多等半小时
+          if [ "$age" -ge $(( EVERY_HOURS * 3600 - 600 )) ]; then
+            gh api -X POST "repos/$GH_REPO/actions/workflows/fetch_news.yml/dispatches" -f ref=main \
+              && echo "已触发 fetch_news" || echo "::warning::触发 fetch_news 失败"
+          fi
