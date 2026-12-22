@@ -5,7 +5,7 @@ const WHO = { ss: "塞若内", ga: "阿塔尔", sa: "两人" };
 const WD = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
 const TITLES = { home: "档案馆", sched: "行程", news: "新闻", events: "大事记", album: "相册", me: "提醒与关于", digest: "每日简报", missions: "塞若内行程汇总" };
 const $ = s => document.querySelector(s);
-let DATA = null, schedWho = "all", newsWho = "all", lbList = [], lbIdx = 0;
+let DATA = null, schedWho = "all", schedView = "cal", calYM = "", calDay = "", newsWho = "all", lbList = [], lbIdx = 0;
 
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const bg = u => u ? `style="background-image:url('${esc(String(u).replace(/'/g, "%27").replace(/"/g, "%22"))}')"` : "";
@@ -101,10 +101,56 @@ function sched() {
     return Object.entries(g).map(([d, es]) => `<div class="daylabel">${+d.slice(5, 7)} 月 ${+d.slice(8)} 日 · ${wd(d)}${d === t ? " · 今天" : ""}</div>
       <div class="box">${es.map(e => itemHTML(e, false)).join("")}</div>`).join("");
   };
-  return `<div class="filters">${fl.map(([k, l]) => `<button data-who="${k}" class="${schedWho === k ? "on" : ""}">${l}</button>`).join("")}</div>
+  const views = `<div class="seg">${[["cal", "日历"], ["list", "列表"]].map(([k, l]) => `<button data-view="${k}" class="${schedView === k ? "on" : ""}" aria-pressed="${schedView === k}">${l}</button>`).join("")}</div>`;
+  return `<div class="filters">${fl.map(([k, l]) => `<button data-who="${k}" class="${schedWho === k ? "on" : ""}">${l}</button>`).join("")}${views}</div>
+    ${schedView === "cal" ? calendar(list) : ""}
     ${schedWho === "ga" ? "" : `<a class="box mis-entry" href="#missions"><span class="ic">✈️</span><span><b>塞若内行程汇总</b><small>出差地图 · 每一天在哪 · 回了几次巴黎</small></span><span class="go">›</span></a>`}
-    <section class="sec"><div class="sec-head"><h2>接下来</h2></div>${up.length ? byDay(up) : `<p class="empty">暂无</p>`}</section>
-    <section class="sec"><div class="sec-head"><h2>最近 30 天</h2></div>${past.length ? byDay(past) : `<p class="empty">暂无</p>`}</section>`;
+    ${schedView === "cal" ? "" : `<section class="sec"><div class="sec-head"><h2>接下来</h2></div>${up.length ? byDay(up) : `<p class="empty">暂无</p>`}</section>
+    <section class="sec"><div class="sec-head"><h2>最近 30 天</h2></div>${past.length ? byDay(past) : `<p class="empty">暂无</p>`}</section>`}`;
+}
+
+// 月历:每天按人各一排圆点(最多 3 个),点某天在下面看当天行程;有两人大事记的日子整格标红
+const addMonth = (ym, n) => iso(new Date(+ym.slice(0, 4), +ym.slice(5) - 1 + n, 1)).slice(0, 7);
+function calRange() {   // 能翻到的月份,以及行程数据从哪天开始(更早的不是没行程,是没收录)
+  const ds = DATA.schedule.map(e => e.date), t = iso(today());
+  const lo = ds[0] && ds[0] < t ? ds[0] : t, hi = ds.length && ds[ds.length - 1] > t ? ds[ds.length - 1] : t;
+  return { from: lo, lo: lo.slice(0, 7), hi: hi.slice(0, 7) };
+}
+function calendar(list) {
+  const t = iso(today()), r = calRange();
+  calDay = calDay || t;
+  calYM = calYM || calDay.slice(0, 7);
+  const byDate = {}, sa = {};
+  list.forEach(e => (byDate[e.date] = byDate[e.date] || []).push(e));
+  if (schedWho === "all") DATA.moments.forEach(m => (sa[m.date] = sa[m.date] || []).push(m));
+  const y = +calYM.slice(0, 4), m = +calYM.slice(5), lead = (new Date(y, m - 1, 1).getDay() + 6) % 7, n = new Date(y, m, 0).getDate();
+  const cells = Array(lead).fill("<span></span>");
+  for (let i = 1; i <= n; i++) {
+    const d = `${calYM}-${String(i).padStart(2, "0")}`, es = byDate[d] || [];
+    const num = p => es.filter(e => e.p === p).length;
+    const dots = ["sa", "ss", "ga"].filter(num).map(p => `<i>${`<b class="bg-${p}"></b>`.repeat(Math.min(3, num(p)))}</i>`).join("");
+    const cls = [d === t && "today", d === calDay && "sel", d < r.from && "off", sa[d] && "sa"].filter(Boolean).join(" ");
+    const label = `${m} 月 ${i} 日,${["sa", "ss", "ga"].filter(num).map(p => WHO[p] + " " + num(p) + " 条").join(",") || "无行程"}${sa[d] ? ",有两人大事记" : ""}`;
+    cells.push(`<button data-day="${d}" class="${cls}" aria-label="${label}" aria-pressed="${d === calDay}"><em>${i}</em><span class="dots">${dots}</span></button>`);
+  }
+  const es = byDate[calDay] || [], ms = sa[calDay] || [], nx = list.find(e => e.date > calDay);
+  const nav = (step, ch, l, ok) => `<button data-month="${step}" aria-label="${l}" ${ok ? "" : "disabled"}>${ch}</button>`;
+  return `<div class="box cal-box" id="cal"><div class="cal-head">${nav(-1, "‹", "上个月", calYM > r.lo)}
+      <h2>${y} 年 ${m} 月</h2>${nav(1, "›", "下个月", calYM < r.hi)}</div>
+    <div class="cal-grid cal-wd" aria-hidden="true">${["一", "二", "三", "四", "五", "六", "日"].map(x => `<span>${x}</span>`).join("")}</div>
+    <div class="cal-grid">${cells.join("")}</div>
+    <div class="cal-legend">${schedWho === "ga" ? "" : `<span><b class="bg-ss"></b>塞若内</span>`}${schedWho === "ss" ? "" : `<span><b class="bg-ga"></b>阿塔尔</span>`}${schedWho === "all" ? `<span><b class="lg-sa"></b>两人大事记</span>` : ""}
+      ${calDay !== t || calYM !== t.slice(0, 7) ? `<button data-day="${t}">回到今天</button>` : ""}</div></div>
+    <section class="sec"><div class="sec-head"><h2>${+calDay.slice(5, 7)} 月 ${+calDay.slice(8)} 日 <small>${wd(calDay)}${calDay === t ? " · 今天" : ""}</small></h2>${es.length ? `<span class="cal-n">${es.length} 条</span>` : ""}</div>
+      ${ms.map(x => `<a class="cal-sa" href="#events"><small>两人大事记</small>${esc(x.title)}</a>`).join("")}
+      ${es.length ? `<div class="box">${es.map(e => itemHTML(e, false)).join("")}</div>`
+        : `<p class="empty">${calDay < r.from ? "这天的行程已不在网页保留范围内" : "这天没有公开行程"}</p>`}
+      ${!es.length && nx ? `<button class="btn cal-next" data-day="${nx.date}">下一个有行程的日子：${+nx.date.slice(5, 7)} 月 ${+nx.date.slice(8)} 日 ›</button>` : ""}</section>`;
+}
+function calRedraw() { const y = window.scrollY; $("#view").innerHTML = sched(); window.scrollTo(0, y); }
+function calGo(n) {
+  const ym = addMonth(calYM, n), r = calRange();
+  if (ym >= r.lo && ym <= r.hi) { calYM = ym; calRedraw(); }
 }
 
 // ── 新闻 ──
@@ -306,6 +352,12 @@ function render() {
 document.addEventListener("click", ev => {
   const w = ev.target.closest("[data-who]");
   if (w) { schedWho = w.dataset.who; render(); return; }
+  const sv = ev.target.closest("[data-view]");
+  if (sv) { schedView = sv.dataset.view; render(); return; }
+  const cd = ev.target.closest("[data-day]");
+  if (cd) { calDay = cd.dataset.day; calYM = calDay.slice(0, 7); calRedraw(); return; }
+  const cm = ev.target.closest("[data-month]");
+  if (cm) { calGo(+cm.dataset.month); return; }
   const nw = ev.target.closest("[data-nw]");
   if (nw) { newsWho = nw.dataset.nw; render(); return; }
   if (ev.target.id === "push-on") {
@@ -341,6 +393,16 @@ $("#lb").addEventListener("touchend", e => {
   if (Math.abs(dx) > 50) openLB(lbIdx + (dx < 0 ? 1 : -1));
   tx = null;
 });
+
+// 月历左右划翻月
+let cx = null, cy = 0;
+document.addEventListener("touchstart", e => { cx = e.target.closest("#cal") && e.touches.length === 1 ? e.touches[0].clientX : null; cy = e.touches[0].clientY; }, { passive: true });
+document.addEventListener("touchend", e => {
+  if (cx === null) return;
+  const dx = e.changedTouches[0].clientX - cx, dy = e.changedTouches[0].clientY - cy;
+  cx = null;
+  if (Math.abs(dx) > 50 && Math.abs(dx) > 2 * Math.abs(dy)) calGo(dx < 0 ? 1 : -1);
+}, { passive: true });
 
 window.addEventListener("hashchange", render);
 let bootVer = null;   // 本次打开时的代码版本
