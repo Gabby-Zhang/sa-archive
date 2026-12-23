@@ -16,9 +16,10 @@ function installHTML() {
 function tourSteps() {
   const tab = t => `.tabs [data-tab=${t}]`;
   return [
-    { btn: "开始", html: `<h2>欢迎来到 S&amp;A 档案馆</h2><p>跟着点几下，半分钟就会用。先认颜色：</p>
+    { btn: "开始", html: `<h2>欢迎来到 S&amp;A 档案馆</h2><p>先认一下颜色：</p>
       <div class="tour-who">${["ss", "ga", "sa"].map(p => `<span><b class="bg-${p}"></b>${WHO[p]}</span>`).join("")}</div>` },
     { at: () => tab("sched"), tap: 1, html: "<p>点这里看<b>行程</b></p>" },
+    { at: () => "#view .seg", btn: "知道了", html: "<p>行程有两种看法：<b>日历</b>看整月，<b>列表</b>按日期一条条往下看</p>" },
     { at: tourDay, tap: 1, html: "<p>圆点表示那天有行程，浅粉色的日子有两人大事记。<b>点一下这天试试</b></p>" },
     { at: () => "#cal + .sec", btn: "知道了", html: "<p>当天的行程就显示在这里。在月历上左右划可以翻月。</p>" },
     { at: () => ["news", "events", "album"].map(tab).join(), btn: "知道了",
