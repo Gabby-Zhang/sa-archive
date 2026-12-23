@@ -325,9 +325,9 @@ function pushSync() {
 function me() {
   return `${pushHTML()}
     <div class="box install"><h3>添加到主屏幕</h3>
-      iPhone：用 Safari 打开 → 点底部「分享」→「添加到主屏幕」。<br>
-      安卓：用 Chrome 打开 → 右上角菜单 →「添加到主屏幕」或「安装应用」。<br>
+      ${installHTML()}<br>
       添加后从桌面图标打开，就像一个 App。</div>
+    <button class="btn" id="tour-open">📖 再看一遍使用指引</button>
     <div class="box about"><h3>关于与免责声明</h3><ol>
       <li>本网页由个人出于兴趣整理，非商业用途，不以任何形式盈利，不收费、无广告。</li>
       <li>本网页不代表任何立场。</li>
@@ -385,6 +385,7 @@ document.addEventListener("click", ev => {
     const topics = [...document.querySelectorAll(".push input:checked")].map(i => i.value);
     pushDo(() => pushOn(topics));
   }
+  if (ev.target.id === "tour-open") openTour();
   if (ev.target.id === "push-off") pushDo(pushOff);
   const ph = ev.target.closest(".photos [data-i]");
   if (ph) openLB(+ph.dataset.i);
@@ -445,8 +446,8 @@ function load() {
   }).catch(() => { if (!DATA) $("#view").innerHTML = `<p class="empty">加载失败，请检查网络后刷新</p>`; return "没有网络，稍后再试"; });
 }
 // 正在看大图、填表单时不打断,下次切回来再更新
-const busy = () => !$("#lb").hidden || $("#admin-dlg").open || pushBusy || /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName);
-load();
+const busy = () => !$("#lb").hidden || $("#admin-dlg").open || !$("#tour").hidden || pushBusy || /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName);
+load().then(tourFirst);
 adminCheck();
 // 装到桌面的 PWA 从后台切回来不会重新加载页面,不主动拉一次就一直停在旧数据(看照片/视频时不打断)
 document.addEventListener("visibilitychange", () => { if (!document.hidden && $("#lb").hidden) load(); });
