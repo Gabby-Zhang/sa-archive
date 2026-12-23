@@ -23,7 +23,7 @@ function tourSteps() {
     { at: tourDay, tap: 1, html: "<p>圆点表示那天有行程，浅粉色的日子有两人大事记。<b>点一下这天试试</b></p>" },
     { at: () => "#cal + .sec", btn: "知道了", html: "<p>当天的行程就显示在这里。在月历上左右划可以翻月。</p>" },
     { at: () => ["news", "events", "album"].map(tab).join(), btn: "知道了",
-      html: "<p><b>新闻</b>：中文标题是机翻，点开看原文<br><b>大事记</b>：两人的时刻<br><b>相册</b>：按人物和标签找照片</p>" },
+      html: "<p><b>新闻</b>：中文标题是机翻，点开看原文（原链接可能需要梯子）<br><b>大事记</b>：两人的时刻<br><b>相册</b>：按人物和标签找照片</p>" },
     { at: () => "#mark", tap: 1, id: "mark", html: "<p>最后一步：点圆章，开启<b>提醒</b>、把网页<b>放到手机桌面</b></p>" },
     { at: () => "#view > .install:first-child", btn: "完成",
       html: IOS && !STANDALONE ? "<p>iPhone 要先添加到主屏幕（方法就在下面），再从桌面图标打开，这里就能开启提醒。</p>"
