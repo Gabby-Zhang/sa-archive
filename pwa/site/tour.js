@@ -28,7 +28,9 @@ function tourSteps() {
     { at: () => "#cal + .sec", btn: "知道了", html: "<p>当天的行程就显示在这里。在月历上左右划可以翻月。</p>" },
     { at: () => ["news", "events", "album"].map(tab).join(), btn: "知道了",
       html: "<p><b>新闻</b>：中文标题是机翻，点开看原文（原链接可能需要梯子）<br><b>大事记</b>：两人的时刻<br><b>相册</b>：按人物和标签找照片</p>" },
-    { at: () => "#mark", tap: 1, id: "mark", html: "<p>最后点一下圆章，开启<b>提醒</b>，不错过两人的新动态</p>" },
+    { id: "pull", btn: "知道了", html: `<h2>下拉更新</h2><div class="tour-pull" aria-hidden="true"><i>↓</i></div>
+      <p>想看最新内容，在页面最上面<b>往下拉</b>，松手就更新。内容大约每半小时更新一次。</p>` },
+    { at: () => "#mark", tap: 1, html: "<p>最后点一下圆章，开启<b>提醒</b>，不错过两人的新动态</p>" },
     { at: () => "#view > .install:first-child", btn: "完成",
       html: IOS && !STANDALONE ? "<p>把网页放到桌面后（方法就在下面），从桌面图标打开，再到这里开启提醒。</p>"
         : `<p>两人有新动态、节目开始前、每日简报：想收哪种勾哪种，再点「开启提醒」。${STANDALONE ? "" : "放到桌面的方法在下面。"}</p>` },
@@ -104,6 +106,6 @@ function tourFirst() {
   store("tour", 0);
   if (store("tour") !== 0 || !DATA) return;   // 存不了就别弹,免得每次打开都弹
   store("tour", 1);
-  // iPhone 桌面版和 Safari 不共用存储,会再算一次「第一次」:指引在 Safari 里看过了,这里只讲提醒
-  openTour(IOS && STANDALONE ? tourSteps().findIndex(s => s.id === "mark") : 0);
+  // iPhone 桌面版和 Safari 不共用存储,会再算一次「第一次」:指引在 Safari 里看过了,这里只讲下拉更新和提醒
+  openTour(IOS && STANDALONE ? tourSteps().findIndex(s => s.id === "pull") : 0);
 }

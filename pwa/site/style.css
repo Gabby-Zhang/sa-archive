@@ -283,6 +283,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .tour-hole { position: absolute; padding: 0; border: 0; border-radius: 14px; background: none; box-shadow: 0 0 0 200vmax rgba(34, 48, 74, .62);
   transition: left .25s, top .25s, width .25s, height .25s; -webkit-tap-highlight-color: transparent; }
 .tour-hole.tap::after { content: ""; position: absolute; inset: 0; border: 3px solid var(--ss); border-radius: 14px; animation: tour-pulse 1.3s ease-out infinite; }
+.tour-pull { height: 58px; overflow: hidden; text-align: center; }
+.tour-pull i { display: inline-block; width: 34px; border-radius: 17px; background: var(--accent-bg); color: var(--accent); font-style: normal; font-size: 20px; line-height: 34px; animation: tour-pull 1.6s ease-in-out infinite; }
+@keyframes tour-pull { from { transform: translateY(0); opacity: 0; } 30% { opacity: 1; } 75%, to { transform: translateY(22px); opacity: 1; } }
 @keyframes tour-pulse { from { transform: scale(1); opacity: 1; } to { transform: scale(1.25); opacity: 0; } }
 .tour-tip { position: absolute; width: min(320px, calc(100vw - 24px)); padding: 16px 18px 14px; border-radius: 16px; background: var(--card);
   box-shadow: 0 6px 24px rgba(20, 35, 60, .3); outline: 0; font-size: 15px; line-height: 1.7; color: var(--ink2); }
@@ -293,5 +296,5 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .tour-n { margin-right: auto; font-size: 12px; color: var(--ink3); }
 .tour-foot button { min-height: 44px; padding: 0 20px; border-radius: 22px; border: 1px solid var(--accent); background: var(--accent); color: var(--card); font-size: 14px; }
 .tour-foot .ghost { border-color: transparent; background: none; color: var(--ink2); padding: 0 12px; }
-@media (prefers-reduced-motion: reduce) { .tour-hole { transition: none; } .tour-hole.tap::after { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .tour-hole { transition: none; } .tour-hole.tap::after, .tour-pull i { animation: none; } }
 #tour-open { min-height: 44px; border-radius: 22px; align-self: center; }
