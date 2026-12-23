@@ -16,7 +16,7 @@ function installHTML() {
 function tourSteps() {
   const tab = t => `.tabs [data-tab=${t}]`;
   return [
-    { btn: "开始", html: `<h2>欢迎来到 S&amp;A 档案馆</h2><p>先认一下颜色：</p>
+    { btn: "开始", html: `<h2>欢迎关注 S<svg viewBox="0 0 24 24" role="img" aria-label="爱心"><path d="M12 21S2 14.5 2 8a5.5 5.5 0 0 1 10-3.2A5.5 5.5 0 0 1 22 8c0 6.5-10 13-10 13z"/></svg>A 档案馆</h2><p>先认一下颜色：</p>
       <div class="tour-who">${["ss", "ga", "sa"].map(p => `<span><b class="bg-${p}"></b>${WHO[p]}</span>`).join("")}</div>` },
     { at: () => tab("sched"), tap: 1, html: "<p>点这里看<b>行程</b></p>" },
     { at: () => "#view .seg", btn: "知道了", html: "<p>行程有两种看法：<b>日历</b>看整月，<b>列表</b>按日期一条条往下看</p>" },
