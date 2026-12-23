@@ -6,10 +6,12 @@
 // 以前来过的人浏览器里已经有 service worker 在管这个页面,不当新访客。要在 app.js 注册之前读
 const TOUR_OLD = !!navigator.serviceWorker?.controller;
 
-function installHTML() {
+// mine=true:只讲访客这台手机的做法(电脑上两种都讲)
+function installHTML(mine) {
   const ios = "iPhone：用 Safari 打开 → 点「分享」（没看到就先点「⋯」）→「添加到主屏幕」。";
   const and = "安卓：用 Chrome 打开 → 右上角菜单 →「添加到主屏幕」或「安装应用」。";
-  return `${/MicroMessenger/i.test(navigator.userAgent) ? "你现在在微信里：先点右上角「⋯」，选择在浏览器中打开。<br>" : ""}${ios}<br>${and}`;
+  const how = !mine ? [ios, and] : IOS ? [ios.slice(7)] : /Android/.test(navigator.userAgent) ? [and.slice(3)] : [ios, and];
+  return `${/MicroMessenger/i.test(navigator.userAgent) ? "你现在在微信里：先点右上角「⋯」，选择在浏览器中打开。<br>" : ""}${how.join("<br>")}`;
 }
 
 // at():要亮出的选择器(能匹配多个,一起框住);tap=要访客点它;btn=气泡里的按钮。找不到目标的步骤自动跳过
@@ -18,17 +20,19 @@ function tourSteps() {
   return [
     { btn: "开始", html: `<h2>欢迎关注 S<svg viewBox="0 0 24 24" role="img" aria-label="爱心"><path d="M12 21S2 14.5 2 8a5.5 5.5 0 0 1 10-3.2A5.5 5.5 0 0 1 22 8c0 6.5-10 13-10 13z"/></svg>A 档案馆</h2><p>先认一下颜色：</p>
       <div class="tour-who">${["ss", "ga", "sa"].map(p => `<span><b class="bg-${p}"></b>${WHO[p]}</span>`).join("")}</div>` },
+    !STANDALONE && { btn: "知道了", html: `<h2>建议放到手机桌面</h2><p>以后点图标就能打开，还能开启提醒，不错过新动态。</p>
+      <p class="tour-how">${installHTML(true)}</p><p>想看完再弄也行，方法在右上角圆章里。</p>` },
     { at: () => tab("sched"), tap: 1, html: "<p>点这里看<b>行程</b></p>" },
     { at: () => "#view .seg", btn: "知道了", html: "<p>行程有两种看法：<b>日历</b>看整月，<b>列表</b>按日期一条条往下看</p>" },
     { at: tourDay, tap: 1, html: "<p>圆点表示那天有行程，浅粉色的日子有两人大事记。<b>点一下这天试试</b></p>" },
     { at: () => "#cal + .sec", btn: "知道了", html: "<p>当天的行程就显示在这里。在月历上左右划可以翻月。</p>" },
     { at: () => ["news", "events", "album"].map(tab).join(), btn: "知道了",
       html: "<p><b>新闻</b>：中文标题是机翻，点开看原文（原链接可能需要梯子）<br><b>大事记</b>：两人的时刻<br><b>相册</b>：按人物和标签找照片</p>" },
-    { at: () => "#mark", tap: 1, id: "mark", html: "<p>最后一步：点圆章，开启<b>提醒</b>、把网页<b>放到手机桌面</b></p>" },
+    { at: () => "#mark", tap: 1, id: "mark", html: "<p>最后点一下圆章，开启<b>提醒</b>，不错过两人的新动态</p>" },
     { at: () => "#view > .install:first-child", btn: "完成",
-      html: IOS && !STANDALONE ? "<p>iPhone 要先添加到主屏幕（方法就在下面），再从桌面图标打开，这里就能开启提醒。</p>"
-        : `<p>想收哪种提醒就勾哪种。${STANDALONE ? "" : "放到手机桌面的方法在下面。"}以后想重看指引，也在这一页。</p>` },
-  ];
+      html: IOS && !STANDALONE ? "<p>把网页放到桌面后（方法就在下面），从桌面图标打开，再到这里开启提醒。</p>"
+        : `<p>两人有新动态、节目开始前、每日简报：想收哪种勾哪种，再点「开启提醒」。${STANDALONE ? "" : "放到桌面的方法在下面。"}</p>` },
+  ].filter(Boolean);
 }
 
 // 挑一个有圆点、还没选中的日子:先找今天以后的,没有再往前找
