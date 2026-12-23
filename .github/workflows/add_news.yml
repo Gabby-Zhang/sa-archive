@@ -32,6 +32,10 @@ on:
         description: "摘要"
         required: false
         default: ""
+      undelete:
+        description: "以前删过、现在要加回来(解除删除拦截,否则会再被清掉)"
+        type: boolean
+        default: false
 
 jobs:
   add:
@@ -52,9 +56,10 @@ jobs:
           IN_SOURCE: ${{ inputs.source }}
           IN_PUBLISHED_AT: ${{ inputs.published_at }}
           IN_SUMMARY: ${{ inputs.summary }}
+          IN_UNDELETE: ${{ inputs.undelete }}
         run: |
           python - <<'PY'
-          import os, hashlib
+          import os, re, json, hashlib
           from supabase import create_client
 
           url = os.environ["IN_URL"].strip()
@@ -73,6 +78,25 @@ jobs:
 
           key = os.environ.get("SUPABASE_SERVICE_KEY") or os.environ["SUPABASE_KEY"]
           db = create_client(os.environ["SUPABASE_URL"], key)
+          if os.environ.get("IN_UNDELETE") == "true":
+              # 规则同 utils/news_deleted.py;另外容忍标题尾巴不同(如「 - Libération」)
+              norm = lambda t: re.sub(r"[\W_]+", "", (t or "").lower())
+              want = norm(row["title"])
+              q = db.table("profile_items").select("key,value").eq("person", "S&A").eq("section", "news_deleted")
+              keys = []
+              for r in q.limit(5000).execute().data:
+                  try:
+                      title = json.loads(r["value"] or "{}").get("title") or ""
+                  except (ValueError, AttributeError):
+                      title = ""
+                  t = norm(title)
+                  if r["key"] == row["id"] or (min(len(t), len(want)) >= 15 and (t.startswith(want) or want.startswith(t))):
+                      keys.append(r["key"])
+                      print("解除拦截:", r["key"], "|", title)
+              if keys:
+                  db.table("profile_items").delete().eq("person", "S&A").eq("section", "news_deleted").in_("key", keys).execute()
+              else:
+                  print("⚠️ 删除清单里没找到这篇")
           db.table("news").upsert(row, on_conflict="id").execute()
           print("✅ upserted:", row["id"], "|", row["person"], "|", row["title"][:70])
           PY
