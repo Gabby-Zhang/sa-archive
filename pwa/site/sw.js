@@ -1,6 +1,6 @@
 // 离线缓存:页面外壳先缓存;data.json 网络优先(拿不到就用上次的);图片缓存优先。
 const SHELL = "sa-shell-v2", DATA = "sa-data", IMG = "sa-img";
-const SHELL_FILES = ["./", "index.html", "style.css", "app.js", "missions.js", "admin.js", "manifest.webmanifest",
+const SHELL_FILES = ["./", "index.html", "style.css", "app.js", "missions.js", "admin.js", "tour.js", "manifest.webmanifest",
   "icons/mark.svg", "icons/icon-192.png", "icons/apple-touch-icon.png", "icons/favicon-32.png"];
 
 self.addEventListener("install", e => {
