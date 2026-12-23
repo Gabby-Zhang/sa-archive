@@ -14,7 +14,7 @@ function installHTML(mine) {
   return `${/MicroMessenger/i.test(navigator.userAgent) ? "你现在在微信里：先点右上角「⋯」，选择在浏览器中打开。<br>" : ""}${how.join("<br>")}`;
 }
 
-// at():要亮出的选择器(能匹配多个,一起框住);tap=要访客点它;btn=气泡里的按钮。找不到目标的步骤自动跳过
+// at():要亮出的选择器(能匹配多个,一起框住);tap=要访客点它;btn=气泡里的按钮(默认「下一步」)。找不到目标的步骤自动跳过
 function tourSteps() {
   const tab = t => `.tabs [data-tab=${t}]`;
   return [
@@ -57,7 +57,7 @@ function openTour(from = 0) {
     if (++n >= steps.length) return end();
     st = steps[n]; sel = ""; seen = false; since = Date.now(); last = "";
     tip.innerHTML = `${st.html}<div class="tour-foot"><span class="tour-n">${n - from + 1} / ${steps.length - from}</span>
-      ${n < steps.length - 1 ? `<button class="ghost" data-t="skip">跳过</button>` : ""}${st.btn ? `<button data-t="next">${st.btn}</button>` : ""}</div>`;
+      ${n < steps.length - 1 ? `<button class="ghost" data-t="skip">跳过</button>` : ""}<button data-t="next">${st.btn || "下一步"}</button></div>`;
     tip.style.visibility = hole.style.visibility = "hidden";
     hole.disabled = !st.tap;
     hole.classList.toggle("tap", !!st.tap);
@@ -88,8 +88,8 @@ function openTour(from = 0) {
   };
   box.onclick = e => {
     const b = e.target.closest("button");
-    if (b === hole) { const el = $(sel); el && el.click(); next(); }
-    else if (b) b.dataset.t === "skip" ? end() : next();
+    if (b && b.dataset.t === "skip") end();
+    else if (b) { const el = st.tap && sel && $(sel); el && el.click(); next(); }   // 点亮框或「下一步」都一样,「下一步」替访客点
     else if (e.target === box && st.tap) { hole.classList.remove("tap"); void hole.offsetWidth; hole.classList.add("tap"); }   // 点错地方:再闪一下
   };
   box.onkeydown = e => { if (e.key === "Escape") end(); };
